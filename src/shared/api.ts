@@ -95,6 +95,11 @@ export interface SessionsApi {
   /** into another vault, copied and checked before the original goes */
   toVault(key: string, vaultId: string, groupPath: string): Promise<MoveResult>;
   writable(key: string): Promise<boolean>;
+  /**
+   * Deletes this coach's notes for a session by sending them to the Recycle Bin; in a
+   * shared vault the other coaches' files stay. Nothing goes if anything cannot.
+   */
+  trash(key: string): Promise<{ ok: boolean; reason?: string }>;
 }
 
 export interface VideoApi {
@@ -145,6 +150,7 @@ export const Channels = {
   sessionMove: 'session:move',
   sessionToVault: 'session:toVault',
   sessionWritable: 'session:writable',
+  sessionTrash: 'session:trash',
 
   videoOpen: 'video:open',
   videoStat: 'video:stat'

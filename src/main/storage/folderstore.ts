@@ -922,6 +922,41 @@ class FolderStore {
     return true;
   }
 
+  /*
+   * What delete(key) would remove, without removing anything: this coach's own files in
+   * every folder holding the session, or a whole folder where nothing of anyone else's
+   * would be left in it. Mat Notes sends these to the Recycle Bin rather than erasing
+   * them, then calls forgetSession if every folder went.
+   */
+  deletePlan(key: string): { items: string[]; whole: boolean } {
+    const dirs: string[] = this._allDirs(key);
+    const items: string[] = [];
+    let emptied = 0;
+    for (const dir of dirs){
+      const names: string[] = listDir(dir);
+      const isMine = (name: string) => name === this._mine('notes') || name === this._mine('deleted') ||
+                   name === this._mine('trash') || name === this._mine('summary', '.md') ||
+                   name === this._mine('summary', '.meta.json') ||
+                   RECORD_FAMILIES.some((f: any) => name === this._mine(f.kind));
+      const left = names.filter((n) => !isMine(n));
+      /* another coach's notes, clips or setup is their work too: it keeps the folder */
+      if (left.some((n) => n === 'session.json' || NOTES_FILE.test(n) || isRecordFile(n))){
+        for (const n of names) if (isMine(n)) items.push(path.join(dir, n));
+      } else {
+        items.push(dir);
+        emptied++;
+      }
+    }
+    return { items, whole: dirs.length > 0 && emptied === dirs.length };
+  }
+
+  /* After every folder of a session has gone: stop claiming it. */
+  forgetSession(key: string): void {
+    delete this.paths[key];
+    delete this.extra[key];
+    this._savePaths();
+  }
+
   /* ---------- internals ---------- */
 
   _readJsonFile(name: any): any {
