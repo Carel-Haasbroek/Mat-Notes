@@ -5,7 +5,7 @@ describe('parsePrefs', () => {
   it('reads a Video Notes prefs file', () => {
     const raw = JSON.stringify({ userName: 'Carel', authorId: 'x7k2', theme: 'paper', vaultView: 'v2', overlayHold: 1.5 });
     const { prefs, changed } = parsePrefs(raw);
-    expect(prefs).toEqual({ userName: 'Carel', authorId: 'x7k2', legacyAuthor: '', theme: 'paper', vaultView: 'v2' });
+    expect(prefs).toMatchObject({ userName: 'Carel', authorId: 'x7k2', legacyAuthor: '', theme: 'paper', vaultView: 'v2' });
     expect(changed).toBe(false);
   });
 
@@ -32,9 +32,10 @@ describe('parsePrefs', () => {
 });
 
 describe('mergePrefs', () => {
-  it('keeps every field Mat Notes does not use', () => {
+  it('keeps every field Mat Notes does not use, and the ones it reads come back as they were', () => {
     const stored = { overlayHold: 1.5, volume: 0.4, downloadDir: 'D:\\clips', theme: 'dos' };
-    const merged = mergePrefs(stored, { userName: 'Jo', authorId: 'ab12', legacyAuthor: 'Jo', theme: 'paper', vaultView: '' });
+    const read = parsePrefs(JSON.stringify(stored)).prefs;
+    const merged = mergePrefs(stored, { ...read, userName: 'Jo', authorId: 'ab12', legacyAuthor: 'Jo', theme: 'paper' });
     expect(merged).toMatchObject({ overlayHold: 1.5, volume: 0.4, downloadDir: 'D:\\clips', theme: 'paper', userName: 'Jo' });
   });
 });

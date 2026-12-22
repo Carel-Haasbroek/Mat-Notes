@@ -61,6 +61,12 @@ export interface SessionsState {
   setFolder(entry: LibraryEntry, folder: string): Promise<void>;
   moveToVault(entry: LibraryEntry, vaultId: string, folder: string): Promise<void>;
   forget(entry: LibraryEntry): Promise<void>;
+  /** after the open session's notes were saved: its count, and a folder waiting for it */
+  noted(key: string, count: number): Promise<void>;
+  /** the open session's rotation, remembered with it */
+  setRotation(key: string, deg: number): Promise<void>;
+  /** YouTube's own title, once the player knows it; a name the user typed still wins */
+  retitle(key: string, title: string): Promise<void>;
   trash(entry: LibraryEntry): Promise<void>;
 
   createFolder(vaultId: string, rel: string): Promise<boolean>;
@@ -294,6 +300,34 @@ export const useSessions = create<SessionsState>((set, get) => {
       await loadFolders();
       follow(entry.key, r.key);
       notify('Moved “' + entryName(entry) + '” to ' + nameOf(vaultId) + '.');
+    },
+
+    async noted(key, count) {
+      const was = get().library.find((e) => e.key === key);
+      if (!was) return;
+      if (was.noteCount !== count) {
+        await save(get().library.map((e) => (e.key === key ? { ...e, noteCount: count } : e)));
+        follow(key);
+      }
+      /* the session exists on disk now, so a folder chosen for it can be applied */
+      const now = get().library.find((e) => e.key === key);
+      if (now && typeof now.placeIn === 'string') {
+        await place(now);
+        follow(key);
+      }
+    },
+
+    async setRotation(key, deg) {
+      await save(get().library.map((e) => (e.key === key ? { ...e, rotation: deg } : e)));
+      follow(key);
+    },
+
+    async retitle(key, title) {
+      const e = get().library.find((x) => x.key === key);
+      /* a segment keeps its "Clip · 1:30–4:00" label: the title would hide which part it is */
+      if (!e || e.segment || e.label === title) return;
+      await save(get().library.map((x) => (x.key === key ? { ...x, label: title } : x)));
+      follow(key);
     },
 
     async forget(entry) {

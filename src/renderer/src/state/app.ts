@@ -35,6 +35,8 @@ export interface AppState {
   goHome(): void;
   showSubTab(tool: ToolId, tab: string): void;
   setTheme(theme: string): Promise<void>;
+  /** the player's settings: hold time, pause at notes, sound, panels */
+  setPlayerPrefs(patch: Partial<Pick<Prefs, 'overlayHold' | 'autoPause' | 'notePanelOpen' | 'hudOpen' | 'volume' | 'muted'>>): Promise<void>;
   setName(name: string): Promise<boolean>;
   setPrefsOpen(open: boolean): void;
   setAskName(mode: 'first' | 'change' | null): void;
@@ -69,7 +71,7 @@ export const useApp = create<AppState>((set, get) => {
 
   return {
     ready: false,
-    prefs: { userName: '', authorId: '', legacyAuthor: '', theme: '', vaultView: '' },
+    prefs: parsePrefs(null).prefs,
     vaults: [],
     view: 'home',
     open: [],
@@ -119,6 +121,10 @@ export const useApp = create<AppState>((set, get) => {
     async setTheme(theme) {
       applyTheme(theme);
       await savePrefs({ ...get().prefs, theme });
+    },
+
+    async setPlayerPrefs(patch) {
+      await savePrefs({ ...get().prefs, ...patch });
     },
 
     async setName(raw) {

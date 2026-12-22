@@ -20,7 +20,22 @@ export interface Prefs {
   theme: string;
   /** the vault the session list shows; '' is all vaults */
   vaultView: string;
+  /** seconds a note's drawing stays over playback once reached */
+  overlayHold: number;
+  /** stop playback whenever a note's moment is reached */
+  autoPause: boolean;
+  /** the note strip under the video, open or collapsed */
+  notePanelOpen: boolean;
+  /** the player controls, open or collapsed */
+  hudOpen: boolean;
+  /** 0..1 */
+  volume: number;
+  muted: boolean;
 }
+
+export const HOLD_MIN = 0.01;
+export const HOLD_MAX = 2;
+export const clampHold = (v: number): number => Math.min(HOLD_MAX, Math.max(HOLD_MIN, Number.isFinite(v) ? v : 1));
 
 export interface Theme {
   id: string;
@@ -72,7 +87,14 @@ export function parsePrefs(raw: string | null, random?: () => number): { prefs: 
     authorId: text(stored.authorId) || newAuthorId(random),
     legacyAuthor: text(stored.legacyAuthor),
     theme: THEMES.some((t) => t.id === theme) ? theme : '',
-    vaultView: text(stored.vaultView)
+    vaultView: text(stored.vaultView),
+    /* the player's settings, read the way Video Notes reads them */
+    overlayHold: typeof stored.overlayHold === 'number' ? clampHold(stored.overlayHold) : 1,
+    autoPause: !!stored.autoPause,
+    notePanelOpen: stored.notePanelOpen !== false,
+    hudOpen: stored.hudOpen !== false,
+    volume: typeof stored.volume === 'number' ? Math.min(1, Math.max(0, stored.volume)) : 1,
+    muted: !!stored.muted
   };
   /* a new install id has to be saved at once, or the next start would make another */
   return { prefs, stored, changed: prefs.authorId !== stored.authorId };
