@@ -4,6 +4,7 @@ import { titleProblem } from '@shared/pages';
 import { useApp } from '../state/app';
 import { shownVaults, targetVault, useSystems } from '../state/systems';
 import { AskText } from './Dialog';
+import { RecapImportDialog } from './RecapImportDialog';
 import styles from './Recap.module.css';
 
 /*
@@ -44,6 +45,7 @@ export function MapsPage(props: { active: boolean }) {
   const openMap = useSystems((s) => s.openMap);
   const notify = useApp((s) => s.notify);
   const [asking, setAsking] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [picked, setPicked] = useState<{ vault: string; path: string } | null>(null);
   const [read, setRead] = useState<MapRead | { error: string } | null>(null);
   const target = targetVault(vaults, view);
@@ -68,6 +70,9 @@ export function MapsPage(props: { active: boolean }) {
             data-testid="new-map"
           >
             New map
+          </button>
+          <button type="button" disabled={!target} onClick={() => setImporting(true)} data-testid="open-recap-import">
+            Import from Recap Tool…
           </button>
           {target && shown.length > 1 && <span className={styles.dim}>New maps go into “{target.name}”.</span>}
         </div>
@@ -139,6 +144,7 @@ export function MapsPage(props: { active: boolean }) {
         )}
       </aside>
 
+      {importing && <RecapImportDialog onClose={() => setImporting(false)} />}
       {asking && target && (
         <AskText
           title="New map"

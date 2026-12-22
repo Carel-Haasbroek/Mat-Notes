@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Canvas, CanvasNode } from '@shared/canvas';
-import { addPage, connect, duplicate, facingSides, moveNodes, removeItems, updateEdge } from '../../src/renderer/src/recap/mapEdits';
-import { containerOf, contentsOf, followGroup, groupAround, tidy } from '../../src/renderer/src/recap/groups';
+import type { Canvas, CanvasNode } from '../../src/shared/canvas';
+import { addPage, connect, duplicate, facingSides, moveNodes, removeItems, updateEdge } from '../../src/shared/mapEdits';
+import { containerOf, contentsOf, followGroup, groupAround, tidy } from '../../src/shared/mapGroups';
 
 const box = (id: string, x: number, y: number, extra: Partial<CanvasNode> = {}): CanvasNode => ({ id, type: 'file', file: 'Pages/' + id + '.md', x, y, width: 200, height: 60, ...extra });
 const overlap = (a: CanvasNode, b: CanvasNode) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;

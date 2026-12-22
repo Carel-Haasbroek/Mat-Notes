@@ -141,3 +141,20 @@
   margin: 0;
   max-width: 100%;
 }
+
+.grow {
+  flex: 1;
+}
+
+.checkRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 4px;
+}
+
+.resultRow {
+  padding: 5px 0;
+  font-size: 0.85rem;
+}

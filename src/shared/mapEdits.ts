@@ -3,7 +3,7 @@
  * the canvas as the truth and only ever changes it through these, so undo is a list of
  * canvases and every key Obsidian or a plugin put on a node or edge is carried along.
  */
-import { newCanvasId, type Canvas, type CanvasEdge, type CanvasNode, type Side } from '@shared/canvas';
+import { newCanvasId, type Canvas, type CanvasEdge, type CanvasNode, type Side } from './canvas';
 
 export const PAGE_W = 220;
 export const PAGE_H = 64;

@@ -63,7 +63,13 @@ const api: MatNotesApi = {
     createMap: (vaultId, name) => call(C.systemsCreateMap, vaultId, name),
     ensurePage: (vaultId, title) => call(C.systemsEnsurePage, vaultId, title),
     readPage: (vaultId, path) => call(C.systemsReadPage, vaultId, path),
-    reveal: (vaultId) => call(C.systemsReveal, vaultId)
+    reveal: (vaultId) => call(C.systemsReveal, vaultId),
+    lock: (vaultId, path, force, who) => call(C.systemsLock, vaultId, path, force, who),
+    unlock: (vaultId, path) => call(C.systemsUnlock, vaultId, path),
+    recapToolDir: () => call(C.recapDir),
+    pickRecapFolder: () => call(C.recapPick),
+    listRecaps: (dir) => call(C.recapList, dir),
+    importRecaps: (vaultId, folders) => call(C.recapImport, vaultId, folders)
   }
 };
 

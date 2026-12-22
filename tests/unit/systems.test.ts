@@ -190,6 +190,31 @@ describe('the Systems folder', () => {
     expect(sys.writeMap(path, JSON.stringify(one), now.version)).toEqual({ ok: false, reason: 'gone' });
   });
 
+  it('one editor at a time: a lock that others respect, that goes stale, and can be taken over', () => {
+    const vault = temp();
+    const sys = new Systems(vault);
+    const { path } = sys.createMap('Mount') as { path: string };
+    const t0 = Date.now() - 100_000;
+    expect(sys.lock(path, 'Joe', 'joe-run', false, t0)).toEqual({ ok: true });
+    /* the lock file is hidden from Obsidian and from the lists */
+    expect(readFileSync(join(vault, 'Systems', 'Maps', '.Mount.canvas.lock'), 'utf8')).toContain('Joe');
+    expect(sys.list().maps).toHaveLength(1);
+    /* another coach is refused while it's fresh, and told who has it */
+    const r = sys.lock(path, 'Sam', 'sam-run', false, t0 + 60_000);
+    expect(r).toMatchObject({ ok: false, holder: { who: 'Joe', since: t0 } });
+    /* Joe refreshing keeps it; Sam's save is refused while Joe holds it */
+    expect(sys.lock(path, 'Joe', 'joe-run', false, t0 + 90_000)).toEqual({ ok: true });
+    const v = sys.readMap(path).version;
+    expect(sys.writeMap(path, '{"nodes":[],"edges":[]}', v, 'sam-run')).toEqual({ ok: false, reason: 'locked' });
+    /* two minutes without a refresh and it's free */
+    expect(sys.lock(path, 'Sam', 'sam-run', false, t0 + 90_000 + 2 * 60_000 + 1)).toEqual({ ok: true });
+    /* Joe can't let go of Sam's lock; taking over needs force */
+    expect(sys.unlock(path, 'joe-run')).toBe(false);
+    expect(sys.lock(path, 'Joe', 'joe-run', true)).toEqual({ ok: true });
+    expect(sys.unlock(path, 'joe-run')).toBe(true);
+    expect(sys.lockHolder(path)).toBeNull();
+  });
+
   it('never reaches outside the Systems folder', () => {
     const sys = new Systems(temp());
     for (const bad of ['../secret.canvas', 'Maps/../../x.canvas', '.obsidian/app.canvas', '', 'Maps//x.canvas']) {

@@ -12,7 +12,13 @@ import * as path from 'node:path';
 import { app, dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions } from 'electron';
 import { stamp, safeFileName } from '@shared/backup';
 import { checkImport, openReadOnly, overlaps, runImport, videoNotesPrefs, videoNotesVaults } from './importer.ts';
+import { randomUUID } from 'node:crypto';
 import { Systems } from './systems.ts';
+import { importRecap, listRecaps } from './recapImport.ts';
+
+/* this run of the app, for telling its own edit locks from others' */
+const SESSION = randomUUID();
+const heldLocks = new Map<string, Systems>();
 import { VIDEO, ZIP_LIMIT, ZIP_MAX_FILES, listFiles, readZip, writeZip } from './zip.ts';
 import {
   Channels as C,
@@ -79,6 +85,13 @@ async function saveTo(win: BrowserWindow | null, options: SaveDialogOptions): Pr
 }
 
 /* Video Notes' data folder; a source build can be pointed at a test one */
+/* the old Recap Tool keeps its recaps in Documents\BJJ Recap Tool; tests point elsewhere */
+function recapToolDir(): string {
+  const test = process.env.MAT_NOTES_RECAP_DIR;
+  if (test && !app.isPackaged) return test;
+  return path.join(app.getPath('documents'), 'BJJ Recap Tool');
+}
+
 function videoNotesDir(): string {
   const test = process.env.MAT_NOTES_VIDEO_NOTES_DIR;
   if (test && !app.isPackaged) return test;
@@ -288,7 +301,7 @@ export function registerIpc(s: Services): void {
     const sys = systemsOf(id);
     if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
     try {
-      return sys.writeMap(str(rel), str(text), str(base));
+      return sys.writeMap(str(rel), str(text), str(base), SESSION);
     } catch (err) {
       return { ok: false, reason: failed(err) };
     }
@@ -322,6 +335,64 @@ export function registerIpc(s: Services): void {
       return { error: failed(err) };
     }
   });
+  ipcMain.handle(C.systemsLock, (_e, id: unknown, rel: unknown, force: unknown, who: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
+    if (!sys.writable()) return { ok: false, reason: 'This vault is read-only for you.' };
+    try {
+      const r = sys.lock(str(rel), str(who).slice(0, 80) || 'Another coach', SESSION, force === true);
+      if (r.ok) heldLocks.set(str(id) + '|' + str(rel), sys);
+      return r.ok ? r : { ok: false, holder: { who: r.holder.who, since: r.holder.since, refreshed: r.holder.refreshed } };
+    } catch (err) {
+      return { ok: false, reason: failed(err) };
+    }
+  });
+  ipcMain.handle(C.systemsUnlock, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    heldLocks.delete(str(id) + '|' + str(rel));
+    if (!sys) return false;
+    try {
+      return sys.unlock(str(rel), SESSION);
+    } catch {
+      return false;
+    }
+  });
+  /* locks still held when the app closes are let go, so nobody waits two minutes */
+  app.on('before-quit', () => {
+    for (const [k, sys] of heldLocks) {
+      try {
+        sys.unlock(k.split('|').slice(1).join('|'), SESSION);
+      } catch {
+        /* the folder may have gone; the lock goes stale on its own */
+      }
+    }
+    heldLocks.clear();
+  });
+
+  ipcMain.handle(C.recapDir, () => (fs.existsSync(recapToolDir()) ? recapToolDir() : null));
+  ipcMain.handle(C.recapPick, () => pick(s.window(), { title: 'Choose the Recap Tool’s folder, or one recap', properties: ['openDirectory'] }));
+  ipcMain.handle(C.recapList, (_e, dir: unknown) => {
+    const d = str(dir);
+    if (!d || !fs.existsSync(d)) return [];
+    /* one recap folder chosen on its own lists just that one */
+    if (fs.existsSync(path.join(d, 'recap.json'))) return listRecaps(path.dirname(d)).filter((r) => path.resolve(r.folder) === path.resolve(d));
+    return listRecaps(d);
+  });
+  ipcMain.handle(C.recapImport, (_e, id: unknown, folders: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { error: 'That vault’s folder isn’t there.' };
+    if (!sys.writable()) return { error: 'This vault is read-only for you.' };
+    const list = Array.isArray(folders) ? folders.map(str).filter(Boolean) : [];
+    for (const f of list) if (overlaps(f, sys.root)) return { error: 'The Recap Tool folder and the vault overlap. Choose folders that are apart.' };
+    return list.map((f) => {
+      try {
+        return importRecap(f, sys);
+      } catch (err) {
+        return { folder: f, title: path.basename(f), outcome: 'failed', pagesMade: 0, pagesUsed: 0, pictures: 0, reason: failed(err) };
+      }
+    });
+  });
+
   ipcMain.handle(C.systemsReveal, (_e, id: unknown) => {
     const sys = systemsOf(id);
     if (!sys) return false;

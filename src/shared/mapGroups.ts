@@ -6,7 +6,7 @@
  * Pure functions from canvas to canvas, like mapEdits.ts.
  */
 import dagre from '@dagrejs/dagre';
-import type { Canvas, CanvasNode } from '@shared/canvas';
+import type { Canvas, CanvasNode } from './canvas';
 import { addNode } from './mapEdits';
 
 export const GROUP_PAD = 30;
