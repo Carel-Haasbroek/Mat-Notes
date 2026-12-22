@@ -17,6 +17,18 @@ describe('the tool list', () => {
   it('has no duplicate ids', () => {
     expect(new Set(TOOLS.map((t) => t.id)).size).toBe(TOOLS.length);
   });
+
+  it('gives every tool at least one sub-tab, with distinct ids', () => {
+    for (const tool of TOOLS) {
+      expect(tool.tabs.length).toBeGreaterThan(0);
+      expect(new Set(tool.tabs.map((t) => t.id)).size).toBe(tool.tabs.length);
+    }
+  });
+
+  it('has Match review live and the others coming, for phase 1', () => {
+    expect(TOOLS.filter((t) => t.ready).map((t) => t.id)).toEqual(['review']);
+    expect(TOOLS.find((t) => t.id === 'review')!.tabs.map((t) => t.name)).toEqual(['Sessions', 'Review', 'Summary']);
+  });
 });
 
 describe('the IPC channels', () => {

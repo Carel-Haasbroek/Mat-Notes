@@ -30,6 +30,10 @@ function get(url: string, headers: Record<string, string> = {}): Promise<{ statu
   });
 }
 
+/* A packaged app ignores MAT_NOTES_TEST_PICK on purpose, so dialog tests run only
+   against a source build. */
+const packaged = !!process.env.MAT_NOTES_EXE;
+
 const temps: string[] = [];
 function tempDir(name: string): string {
   const d = mkdtempSync(join(tmpdir(), 'mat-notes-' + name + '-'));
@@ -104,6 +108,7 @@ test('notes saved through the bridge land in the coach\'s own files under Sessio
 });
 
 test('a second vault is added from the folder dialog, and removing it leaves its folder alone', async () => {
+  test.skip(packaged, 'a packaged app ignores test dialog answers');
   const shared = tempDir('shared');
   writeFileSync(join(shared, 'keep-me.txt'), 'someone else\'s file');
   const run = await launch({ picks: [shared] });
@@ -129,6 +134,7 @@ test('a second vault is added from the folder dialog, and removing it leaves its
 });
 
 test('a cancelled dialog adds nothing', async () => {
+  test.skip(packaged, 'a packaged app ignores test dialog answers');
   const run = await launch({ picks: [] });
   try {
     expect(await inWindow(run, (api) => api.vaults.add(), null)).toBeNull();
@@ -140,6 +146,7 @@ test('a cancelled dialog adds nothing', async () => {
 });
 
 test('a chosen video streams by range; a file never chosen is refused', async () => {
+  test.skip(packaged, 'a packaged app ignores test dialog answers');
   const dir = tempDir('video');
   const video = join(dir, 'round 1.mp4');
   const other = join(dir, 'never chosen.mp4');

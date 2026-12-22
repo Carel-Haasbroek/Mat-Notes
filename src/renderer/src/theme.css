@@ -1,35 +1,153 @@
 /*
- * The default look, Neo retro, as Video Notes 1.1.0 ships it. Milestone 3 brings the
- * other seven themes across as alternative sets of these same variables.
+ * The look. Every theme is a set of these variables on the root element, so nothing
+ * else needs to know which one is on. Neo retro is the default; the other seven are
+ * Video Notes' own, carried across unchanged. A few also change structure - square
+ * corners, bevels, a different typeface - because recolouring alone does not read as
+ * MS-DOS. The pen colours are never themed: those are content.
+ *
+ * Shell pieces that themes restyle carry a global class as well as their module class:
+ * .mn-topbar, .mn-title, .mn-dim-on-bar, .mn-panel (dialogs) and .mn-surface (the page).
  */
 :root {
-  --bg: #171326;
-  --panel: #1f1a35;
-  --panel-2: #2a2445;
-  --border: #40376a;
-  --border-lit: #5e538e;
-  --text: #e3def1;
-  --text-dim: #a9a1c8;
-  --accent: #e8689f;
-  --accent-rgb: 232, 104, 159;
+  color-scheme: dark;
+  --bg: #171326; --panel: #1f1a35; --panel-2: #2a2445; --border: #40376a;
+  --border-lit: #5e538e; --border-lit-rgb: 94, 83, 142;
+  --text: #e3def1; --text-dim: #a9a1c8;
+  --accent: #e8689f; --accent-ink: #2b0a1d; --accent-hi: #f08cb8; --accent-rgb: 232, 104, 159;
   --accent-dim: rgba(var(--accent-rgb), 0.16);
+  --accent-2: #6fcfc8; --accent-2-rgb: 111, 207, 200; --accent-2-dim: rgba(var(--accent-2-rgb), 0.14);
+  --danger: #f2707c; --danger-rgb: 242, 112, 124;
+  --warn: #dfaa55; --warn-rgb: 223, 170, 85;
   --glow: 0 0 12px rgba(var(--accent-rgb), 0.24);
+  --glow-2: 0 0 12px rgba(var(--accent-2-rgb), 0.2);
+  --field: #191429;
+  --mark-hi: #b8f0eb;
   --radius: 8px;
 }
 
-* {
-  box-sizing: border-box;
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
 }
 
-html,
+/* The app owns one screen: panels scroll inside it, the page never does. */
 body {
-  margin: 0;
-  height: 100%;
-  background: var(--bg);
-  color: var(--text);
-  font-family:
-    'Segoe UI',
-    system-ui,
-    -apple-system,
-    sans-serif;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 420px at 50% -12%, rgba(var(--accent-rgb), 0.07), transparent 62%),
+    radial-gradient(900px 380px at 88% 108%, rgba(var(--accent-2-rgb), 0.05), transparent 60%),
+    linear-gradient(rgba(var(--accent-rgb), 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--accent-2-rgb), 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 46px, 46px 100%;
+  background-attachment: fixed;
 }
+
+button {
+  font-family: inherit; font-size: 0.9rem; cursor: pointer; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--panel-2); color: var(--text); padding: 8px 14px;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+button:hover:not(:disabled) { border-color: var(--border-lit); box-shadow: 0 0 10px rgba(var(--border-lit-rgb), 0.33); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent-2); outline-offset: 2px; box-shadow: var(--glow-2);
+}
+button.primary {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+  font-weight: 700; letter-spacing: 0.02em; box-shadow: var(--glow);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hi); border-color: var(--accent-hi); box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.36);
+}
+button.danger { color: var(--danger); }
+button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+input[type='text'], select, textarea {
+  font-family: inherit; font-size: 0.9rem; padding: 8px 10px; color: var(--text);
+  background: var(--field); border: 1px solid var(--border); border-radius: 6px;
+}
+input[type='text']:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-2); }
+input::placeholder { color: var(--text-dim); opacity: 0.7; }
+
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ==========================================================================
+   The other seven themes, from Video Notes 1.1.0
+   ========================================================================== */
+
+/* ---------- MS-DOS: phosphor green on black, text-mode ---------- */
+[data-theme="dos"] { --field:#001100; --mark-hi:#88ff88; --bg:#000000; --panel:#000000; --panel-2:#0a1a0a; --border:#1f7a1f; --border-lit:#33cc33; --text:#33ff33; --text-dim:#1f9f1f; --accent:#33ff33; --accent-ink:#000000; --accent-hi:#88ff88; --accent-dim:rgba(51,255,51,.16); --accent-2:#33ff33; --accent-2-dim:rgba(51,255,51,.12); --danger:#ff5555; --glow:0 0 6px rgba(51,255,51,.5); --glow-2:0 0 6px rgba(51,255,51,.4); --radius:0px; }
+[data-theme="dos"] body { background-image:none; }
+[data-theme="dos"] body,
+[data-theme="dos"] button,
+[data-theme="dos"] input,
+[data-theme="dos"] textarea,
+[data-theme="dos"] select { font-family:ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace; }
+[data-theme="dos"] .mn-title { background:none; -webkit-text-fill-color:var(--accent); color:var(--accent); }
+[data-theme="dos"] .mn-topbar { box-shadow:none; border-bottom:1px solid var(--border); }
+[data-theme="dos"] button { border:1px solid var(--border); }
+[data-theme="dos"] button.primary { background:var(--accent); color:#000; }
+
+/* ---------- Amber CRT: the other phosphor ---------- */
+[data-theme="amber"] { --field:#1a1002; --mark-hi:#ffd070; --bg:#0d0700; --panel:#140c02; --panel-2:#1f1405; --border:#7a4a11; --border-lit:#c07820; --text:#ffb000; --text-dim:#b87a08; --accent:#ffb000; --accent-ink:#1a0e00; --accent-hi:#ffd070; --accent-dim:rgba(255,176,0,.18); --accent-2:#ffd070; --accent-2-dim:rgba(255,208,112,.14); --danger:#ff6a3d; --glow:0 0 10px rgba(255,176,0,.45); --glow-2:0 0 10px rgba(255,208,112,.3); --radius:2px; }
+[data-theme="amber"] body { background-image:none; }
+[data-theme="amber"] body,
+[data-theme="amber"] button,
+[data-theme="amber"] input,
+[data-theme="amber"] textarea,
+[data-theme="amber"] select { font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; }
+[data-theme="amber"] .mn-title { background:none; -webkit-text-fill-color:var(--accent); color:var(--accent); }
+
+/* ---------- Windows 95: grey, bevelled, square ---------- */
+[data-theme="win95"] { --field:#ffffff; --mark-hi:#000080; color-scheme:light; --bg:#008080; --panel:#c0c0c0; --panel-2:#dfdfdf; --border:#808080; --border-lit:#000080; --text:#000000; --text-dim:#404040; --accent:#000080; --accent-ink:#ffffff; --accent-hi:#1084d0; --accent-dim:rgba(0,0,128,.14); --accent-2:#000080; --accent-2-dim:rgba(0,0,128,.10); --danger:#aa0000; --glow:none; --glow-2:none; --radius:0px; }
+[data-theme="win95"] body { background-image:none; }
+[data-theme="win95"] body,
+[data-theme="win95"] button,
+[data-theme="win95"] input,
+[data-theme="win95"] textarea,
+[data-theme="win95"] select { font-family:Tahoma,"MS Sans Serif",Verdana,sans-serif; font-size:.86rem; }
+[data-theme="win95"] .mn-topbar { background:linear-gradient(90deg,#000080,#1084d0); box-shadow:none; border-bottom:2px solid #dfdfdf; }
+[data-theme="win95"] .mn-title { background:none; -webkit-text-fill-color:#fff; color:#fff; letter-spacing:.02em; }
+[data-theme="win95"] .mn-dim-on-bar { color:#e8e8e8; }
+[data-theme="win95"] button { background:#c0c0c0; color:#000; border-style:solid; border-width:2px; border-color:#ffffff #808080 #808080 #ffffff; box-shadow:none; }
+[data-theme="win95"] button:hover:not(:disabled) { box-shadow:none; border-color:#ffffff #808080 #808080 #ffffff; }
+[data-theme="win95"] button:active:not(:disabled) { border-color:#808080 #ffffff #ffffff #808080; }
+[data-theme="win95"] button.primary { background:#c0c0c0; color:#000; font-weight:700; }
+[data-theme="win95"] input,
+[data-theme="win95"] textarea,
+[data-theme="win95"] select { background:#fff; color:#000; border-style:solid; border-width:2px; border-color:#808080 #ffffff #ffffff #808080; }
+[data-theme="win95"] .mn-panel { border:2px solid; border-color:#ffffff #808080 #808080 #ffffff; box-shadow:none; }
+[data-theme="win95"] .mn-surface { background:#c0c0c0; }
+[data-theme="win95"] .mn-surface { background:#c0c0c0; }
+
+/* ---------- Game Boy: four shades of olive ---------- */
+[data-theme="gameboy"] { --field:#9bbc0f; --mark-hi:#0f380f; color-scheme:light; --bg:#9bbc0f; --panel:#8bac0f; --panel-2:#9bbc0f; --border:#306230; --border-lit:#0f380f; --text:#0f380f; --text-dim:#204520; --accent:#0f380f; --accent-ink:#9bbc0f; --accent-hi:#306230; --accent-dim:rgba(15,56,15,.16); --accent-2:#1b4a1b; --accent-2-dim:rgba(27,74,27,.14); --danger:#0f380f; --glow:none; --glow-2:none; --radius:2px; }
+[data-theme="gameboy"] body { background-image:none; }
+[data-theme="gameboy"] body,
+[data-theme="gameboy"] button,
+[data-theme="gameboy"] input,
+[data-theme="gameboy"] textarea,
+[data-theme="gameboy"] select { font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; }
+[data-theme="gameboy"] .mn-title { background:none; -webkit-text-fill-color:var(--text); color:var(--text); }
+[data-theme="gameboy"] .mn-topbar { box-shadow:none; border-bottom:2px solid var(--border); }
+[data-theme="gameboy"] button { border:2px solid var(--border); }
+
+/* ---------- Blueprint: white ink on drafting blue ---------- */
+[data-theme="blueprint"] { --field:#0a2247; --mark-hi:#ffffff; --bg:#0d2b58; --panel:#12356b; --panel-2:#17417f; --border:#3d6bb0; --border-lit:#8fb6ee; --text:#eaf2ff; --text-dim:#a8c4ea; --accent:#ffffff; --accent-ink:#0d2b58; --accent-hi:#dce9ff; --accent-dim:rgba(255,255,255,.16); --accent-2:#9fd3ff; --accent-2-dim:rgba(159,211,255,.14); --danger:#ff9a9a; --glow:none; --glow-2:none; --radius:2px; }
+[data-theme="blueprint"] body { background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px); background-size:28px 28px, 28px 28px; }
+[data-theme="blueprint"] .mn-title { background:none; -webkit-text-fill-color:#fff; color:#fff; }
+
+/* ---------- Paper: a light one, for daylight ---------- */
+[data-theme="paper"] { --field:#ffffff; --mark-hi:#2f6f5e; color-scheme:light; --bg:#f4f1ea; --panel:#fffdf8; --panel-2:#efe9dc; --border:#d5ccb8; --border-lit:#a89878; --text:#2b2620; --text-dim:#6b6152; --accent:#b5341f; --accent-ink:#fffdf8; --accent-hi:#d24a30; --accent-dim:rgba(181,52,31,.12); --accent-2:#2f6f5e; --accent-2-dim:rgba(47,111,94,.12); --danger:#a8321f; --glow:none; --glow-2:none; --radius:4px; }
+[data-theme="paper"] body { background-image:none; }
+[data-theme="paper"] .mn-topbar { box-shadow:0 1px 0 rgba(0,0,0,.08); }
+[data-theme="paper"] .mn-title { background:none; -webkit-text-fill-color:var(--accent); color:var(--accent); }
+
+/* ---------- Vaporwave: pastel pink and teal ---------- */
+[data-theme="vapor"] { --field:#200c40; --mark-hi:#7ef0e0; --bg:#2b1055; --panel:#3b1a6e; --panel-2:#4d2489; --border:#7a4fd0; --border-lit:#b58cff; --text:#ffe6ff; --text-dim:#c7a8ee; --accent:#ff8ad8; --accent-ink:#2b1055; --accent-hi:#ffb3e6; --accent-dim:rgba(255,138,216,.18); --accent-2:#7ef0e0; --accent-2-dim:rgba(126,240,224,.16); --danger:#ff7a8a; --glow:0 0 16px rgba(255,138,216,.45); --glow-2:0 0 16px rgba(126,240,224,.35); --radius:10px; }
