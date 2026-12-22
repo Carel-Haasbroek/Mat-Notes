@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { copyMapTo } from '../../src/main/studyCopy';
 import { buildPhoneExport } from '../../src/main/phoneExport';
 import { Systems } from '../../src/main/systems';
+import { layoutGraph } from '../../src/shared/graphLayout';
 
 const temps: string[] = [];
 function temp(): string {
@@ -86,5 +87,38 @@ describe('study', () => {
     expect(h).toContain('Attacks &lt;b&gt;');
     expect(h).toContain('Is the arm &lt;b&gt;bent&lt;/b&gt;?');
     expect(h).toContain("default-src 'none'");
+  });
+});
+
+describe('graph', () => {
+  it('lists pages, maps and links, with titles not made yet as missing', () => {
+    const team = teamVault();
+    const g = team.graph();
+    const kinds = Object.fromEntries(g.nodes.map((n) => [n.title, n.kind]));
+    expect(kinds).toMatchObject({ Kimura: 'page', 'Closed guard': 'page', Nowhere: 'missing', 'Guard system': 'map' });
+    expect(g.links).toEqual(
+      expect.arrayContaining([
+        { from: 'Pages/Kimura.md', to: 'Pages/Closed guard.md' },
+        { from: 'Pages/Kimura.md', to: 'missing:nowhere' },
+        { from: 'Maps/Guard system.canvas', to: 'Pages/Closed guard.md' },
+        { from: 'Maps/Guard system.canvas', to: 'Pages/Kimura.md' }
+      ])
+    );
+    /* a picture embed is not a page link */
+    expect(g.nodes.some((n) => n.title === 'grip.png')).toBe(false);
+  });
+
+  it('lays out the same way every time, linked pages nearer than unlinked ones', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e'];
+    const links = [
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'c' }
+    ];
+    const p1 = layoutGraph(ids, links);
+    const p2 = layoutGraph(ids, links);
+    expect([...p1.entries()]).toEqual([...p2.entries()]);
+    const d = (x: string, y: string) => Math.hypot(p1.get(x)!.x - p1.get(y)!.x, p1.get(x)!.y - p1.get(y)!.y);
+    expect(d('a', 'b')).toBeLessThan(d('a', 'e'));
+    for (const v of p1.values()) expect(Number.isFinite(v.x) && Number.isFinite(v.y)).toBe(true);
   });
 });

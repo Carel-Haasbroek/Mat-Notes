@@ -250,6 +250,8 @@ export interface SystemsApi {
   backlinks(vaultId: string, path: string): Promise<{ pages: SystemsFile[]; maps: SystemsFile[] }>;
   /** asks for a picture or clip and copies it into Attachments; gives the name to embed */
   addAttachment(vaultId: string): Promise<{ name: string } | { error: string } | null>;
+  /** every page and map and how they link */
+  graph(vaultId: string): Promise<GraphData>;
   /** a student's own copy of a map, into a vault they can write to */
   copyMap(fromVault: string, path: string, toVault: string): Promise<{ path: string; pagesCopied: number; pagesKept: number; pictures: number } | { error: string }>;
   /** the map and its pages as one HTML file for a phone; asks where to save it */
@@ -261,6 +263,11 @@ export interface SystemsApi {
   listRecaps(dir: string): Promise<RecapFound[]>;
   /** makes a map from each recap folder; the Recap Tool's files are only read */
   importRecaps(vaultId: string, folders: string[]): Promise<RecapImportResult[] | { error: string }>;
+}
+
+export interface GraphData {
+  nodes: { id: string; title: string; kind: 'page' | 'map' | 'missing' }[];
+  links: { from: string; to: string }[];
 }
 
 export interface EmbedInfo {
@@ -365,6 +372,7 @@ export const Channels = {
   systemsResolve: 'systems:resolve',
   systemsBacklinks: 'systems:backlinks',
   systemsAddAttachment: 'systems:addAttachment',
+  systemsGraph: 'systems:graph',
   systemsCopyMap: 'systems:copyMap',
   systemsExportPhone: 'systems:exportPhone',
   recapDir: 'recap:dir',

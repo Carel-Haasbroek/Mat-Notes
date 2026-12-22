@@ -308,3 +308,16 @@
   margin: 0 0 6px;
   padding-left: 1.2em;
 }
+
+.mention {
+  margin-bottom: 4px;
+}
+
+.mentionText {
+  display: block;
+  color: var(--text-dim);
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

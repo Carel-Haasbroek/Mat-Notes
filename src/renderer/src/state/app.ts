@@ -120,6 +120,8 @@ export const useApp = create<AppState>((set, get) => {
 
     showSubTab(tool, tab) {
       if (!toolById(tool)?.tabs.some((t) => t.id === tab)) return;
+      /* shown means in view: a link from another tool opens this one */
+      get().openTool(tool);
       set({ subTab: { ...get().subTab, [tool]: tab } });
     },
 
