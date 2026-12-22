@@ -9,7 +9,10 @@ everything Video Notes' match review does, plus synced camera angles, a whole-va
 backup, and an import that copies Video Notes sessions across without changing them.
 Version 0.2.0 adds the map editor (JSON Canvas files in the vault's `Systems` folder,
 which Obsidian opens too), an edit lock so coaches don't write over each other, and an
-import from the Recap Tool.
+import from the Recap Tool. After that come the page editor, study mode with student
+copies and a phone export, a graph of how pages link, review notes that link to pages,
+and the Video editor: download a YouTube video, mark clips on a session (from any
+camera angle), turn, mirror, crop, slow or mute them, and save them as videos.
 What is in each release is in [`release-notes/`](release-notes/).
 
 ## Running from source
@@ -18,8 +21,14 @@ Needs [Node.js](https://nodejs.org/) 24 or newer.
 
 ```bash
 npm install
+npm run tools        # fetches the video tools into build/tools (yt-dlp, QuickJS, ffmpeg)
 npm run dev          # opens the app with hot reload
 ```
+
+The video tools are pinned by version and SHA-256 in `build/tools.json`, and
+`npm run tools -- --check` checks the copies in `build/tools` without the network. They
+are separate programs that ship beside the app; see
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) for their licences.
 
 ## Tests
 
@@ -33,13 +42,17 @@ npm run check        # all three
 App tests point the app's data folder at a fresh temporary directory
 (`MAT_NOTES_USER_DATA`), so they never touch real settings or notes. File dialogs are
 answered from `MAT_NOTES_TEST_PICK` in a source build; a packaged app ignores it, and
-`MAT_NOTES_VIDEO_NOTES_DIR` points the import at a stand-in Video Notes folder. Deleting a session sends its notes to the Recycle Bin; under test, `MAT_NOTES_TEST_TRASH` names a folder to use instead, and a packaged app ignores that too.
+`MAT_NOTES_VIDEO_NOTES_DIR` points the import at a stand-in Video Notes folder. Deleting a session sends its notes to the Recycle Bin; under test, `MAT_NOTES_TEST_TRASH` names a folder to use instead, and a packaged app ignores that too. The Video editor's tests never reach the network:
+`MAT_NOTES_TEST_YTDLP` stands a script in for yt-dlp, and `MAT_NOTES_TEST_VIDEOS` names
+the folder downloads go to. The clip test needs the real ffmpeg in `build/tools`, and is
+skipped without it.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
 | `src/main/` | Electron main process; `ipc.ts` answers the bridge |
+| `src/main/video/` | The video tools: finding them, downloading, cutting clips (from Video Notes) |
 | `src/main/storage/` | Vaults, the folder store (sessions, one file per coach) and the local video server, ported from Video Notes |
 | `src/preload/` | The bridge: exposes `window.matNotes`, and nothing else, to the window |
 | `src/renderer/` | The window: React + TypeScript |

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { Channels as C, type MatNotesApi } from '@shared/api';
+import { Channels as C, type EditorProgress, type MatNotesApi } from '@shared/api';
 
 /*
  * The window's only way into the main process. Everything here is listed in
@@ -78,6 +78,23 @@ const api: MatNotesApi = {
     pickRecapFolder: () => call(C.recapPick),
     listRecaps: (dir) => call(C.recapList, dir),
     importRecaps: (vaultId, folders) => call(C.recapImport, vaultId, folders)
+  },
+  editor: {
+    status: () => call(C.editorStatus),
+    updateDownloader: () => call(C.editorUpdate),
+    probe: (link) => call(C.editorProbe, link),
+    download: (link, height, dir, expectedBytes) => call(C.editorDownload, link, height, dir, expectedBytes),
+    cancelDownload: () => call(C.editorCancelDownload),
+    defaultDownloadDir: () => call(C.editorDefaultDir),
+    pickFolder: (title) => call(C.editorPickFolder, title),
+    cut: (req) => call(C.editorCut, req),
+    cancelCut: () => call(C.editorCancelCut),
+    reveal: (file) => call(C.editorReveal, file),
+    onProgress: (fn) => {
+      const listener = (_e: Electron.IpcRendererEvent, p: EditorProgress) => fn(p);
+      ipcRenderer.on(C.editorProgress, listener);
+      return () => ipcRenderer.removeListener(C.editorProgress, listener);
+    }
   }
 };
 

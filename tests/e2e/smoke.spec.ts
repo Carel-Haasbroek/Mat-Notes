@@ -22,17 +22,11 @@ test('shows the version from the main process', async () => {
   await expect(run.window.getByTestId('version')).toHaveText(`v${version}`);
 });
 
-test('the home screen lists the three tools: Match review and the Recap tool live, the editor coming', async () => {
-  for (const id of ['review', 'recap']) {
+test('the home screen lists the three tools, all live', async () => {
+  for (const id of ['review', 'recap', 'editor']) {
     const tile = run.window.getByTestId(`tool-${id}`);
     await expect(tile).toBeEnabled();
     await expect(tile).not.toContainText('Coming');
-  }
-  for (const id of ['editor']) {
-    const tile = run.window.getByTestId(`tool-${id}`);
-    await expect(tile).toBeVisible();
-    await expect(tile).toBeDisabled();
-    await expect(tile).toContainText('Coming');
   }
 });
 
@@ -54,6 +48,6 @@ test('the window cannot reach Node or Electron directly', async () => {
   expect(exposed.require).toBe('undefined');
   expect(exposed.process).toBe('undefined');
   expect(exposed.bridge.sort()).toEqual(
-    ['appInfo', 'checkUpdate', 'files', 'folders', 'importer', 'openExternal', 'sessions', 'store', 'systems', 'vaults', 'video'].sort()
+    ['appInfo', 'checkUpdate', 'editor', 'files', 'folders', 'importer', 'openExternal', 'sessions', 'store', 'systems', 'vaults', 'video'].sort()
   );
 });

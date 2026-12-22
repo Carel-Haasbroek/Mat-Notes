@@ -66,7 +66,12 @@ export interface SessionsState {
   newFromFile(place: NewSessionPlace): Promise<boolean>;
   /** a YouTube video, or a segment of one */
   newFromYouTube(videoId: string, segment: Segment | null, place: NewSessionPlace): Promise<void>;
-  open(entry: LibraryEntry): Promise<void>;
+  /** opens it and shows it in Review; `stay` opens it without leaving the page shown */
+  open(entry: LibraryEntry, opts?: { stay?: boolean }): Promise<void>;
+  /** a video file already on this computer (a download), opened as a new session */
+  newFromVideo(file: VideoFile, place: NewSessionPlace): Promise<void>;
+  /** a downloaded copy of a YouTube session's video, for cutting clips from */
+  setLocalCopy(key: string, path: string): Promise<void>;
   relocate(entry: LibraryEntry): Promise<void>;
   rename(entry: LibraryEntry, name: string): Promise<void>;
   setFolder(entry: LibraryEntry, folder: string): Promise<void>;
@@ -122,13 +127,13 @@ export const useSessions = create<SessionsState>((set, get) => {
   }
 
   /* Registers the session and makes it the open one, then shows it in Review. */
-  async function begin(source: SourceInfo, extra: { video?: VideoFile; folder?: string; name?: string }): Promise<void> {
+  async function begin(source: SourceInfo, extra: { video?: VideoFile; folder?: string; name?: string; stay?: boolean }): Promise<void> {
     const library = touchLibrary(get().library, source, { folder: extra.folder, name: extra.name });
     await save(library);
     const entry = library[0]!;
     set({ current: { entry, video: extra.video } });
     await place(entry);
-    useApp.getState().showSubTab('review', 'review');
+    if (!extra.stay) useApp.getState().showSubTab('review', 'review');
   }
 
   function fileSource(file: VideoFile, vaultId: string): SourceInfo {
@@ -226,7 +231,8 @@ export const useSessions = create<SessionsState>((set, get) => {
       await begin(source, { folder: placeIn.folder, name: placeIn.name });
     },
 
-    async open(entry) {
+    async open(entry, opts) {
+      const stay = !!opts?.stay;
       if (entry.kind === 'youtube' && entry.videoId) {
         await begin(
           {
@@ -237,7 +243,7 @@ export const useSessions = create<SessionsState>((set, get) => {
             url: entry.url,
             segment: entry.segment
           },
-          {}
+          { stay }
         );
         return;
       }
@@ -247,7 +253,7 @@ export const useSessions = create<SessionsState>((set, get) => {
           const source = fileSource(file, vaultOfEntry(entry, firstVault()));
           /* same path, but not the same file any more (re-encoded, replaced) */
           if (source.key !== entry.key) notify('That is a different file now, so it opens as a new session.');
-          await begin(source, { video: file });
+          await begin(source, { video: file, stay });
           return;
         }
         /* moved, or its drive is not connected: say which file, and offer to find it */
@@ -343,6 +349,15 @@ export const useSessions = create<SessionsState>((set, get) => {
         await place(now);
         follow(key);
       }
+    },
+
+    async newFromVideo(file, placeIn) {
+      await begin(fileSource(file, placeIn.vaultId), { video: file, folder: placeIn.folder, name: placeIn.name });
+    },
+
+    async setLocalCopy(key, path) {
+      await save(get().library.map((e) => (e.key === key ? { ...e, localCopy: path } : e)));
+      follow(key);
     },
 
     async setRotation(key, deg) {

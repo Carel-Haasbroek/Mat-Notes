@@ -300,6 +300,82 @@ export interface RecapImportResult {
   reason?: string;
 }
 
+/** The Video editor: downloading from YouTube and cutting clips, with the bundled tools. */
+export interface ToolStatus {
+  ytdlp: { path: string; version: string; updated: boolean } | null;
+  ffmpeg: { path: string; version: string } | null;
+  ready: boolean;
+}
+
+export interface VideoError {
+  code: string;
+  message: string;
+}
+
+export interface ProbeInfo {
+  id: string;
+  title: string;
+  channel: string;
+  duration: number;
+  liveStatus: string;
+  heights: number[];
+  /** the likely download size at 1080, 720 and 480 */
+  bytes: Record<number, number>;
+}
+
+export interface EditorProgress {
+  kind: 'download' | 'cut';
+  /** the video id of a download, the clip id of a cut */
+  id: string;
+  phase: string;
+  percent?: number | null;
+  speed?: number | null;
+  eta?: number | null;
+}
+
+export interface CutRequest {
+  /** the clip's id, which progress reports carry */
+  id: string;
+  vaultId: string;
+  /** the session's name, for the vault's Clips/<session> folder */
+  sessionName: string;
+  /** a video file the window already opened (only those may be cut) */
+  src: string;
+  /** seconds in that file */
+  start: number;
+  end: number;
+  name: string;
+  rotation: number;
+  edit: import('./clipEdit').ClipEdit | null;
+  place: import('./clips').ClipPlace;
+  /** for place 'folder' */
+  folder?: string;
+}
+
+export type CutAnswer =
+  | { ok: true; path: string; bytes: number; /** for place 'systems': what to put in a page */ embed?: string }
+  | { ok: false; error: VideoError };
+
+export interface EditorApi {
+  status(): Promise<ToolStatus>;
+  /** fetches a newer yt-dlp; only ever when the person clicks for it */
+  updateDownloader(): Promise<{ ok: boolean; message: string; status: ToolStatus }>;
+  probe(link: string): Promise<{ ok: true; info: ProbeInfo } | { ok: false; info?: ProbeInfo; error: VideoError }>;
+  /** downloads into `dir` ('' for the default folder); the file comes back ready to play */
+  download(link: string, height: number, dir: string, expectedBytes: number): Promise<{ ok: true; video: VideoFile } | { ok: false; error: VideoError }>;
+  cancelDownload(): Promise<boolean>;
+  /** where downloads go when no folder is chosen */
+  defaultDownloadDir(): Promise<string>;
+  /** asks for a folder; null if cancelled */
+  pickFolder(title: string): Promise<string | null>;
+  cut(req: CutRequest): Promise<CutAnswer>;
+  cancelCut(): Promise<boolean>;
+  /** shows a file this run saved, in Explorer */
+  reveal(file: string): Promise<boolean>;
+  /** download and cut progress; returns the way to stop listening */
+  onProgress(fn: (p: EditorProgress) => void): () => void;
+}
+
 export interface MatNotesApi {
   appInfo(): Promise<AppInfo>;
   /** the newest release on GitHub, or null if it could not be checked */
@@ -314,6 +390,7 @@ export interface MatNotesApi {
   files: FilesApi;
   importer: ImportApi;
   systems: SystemsApi;
+  editor: EditorApi;
 }
 
 /** IPC channel names, kept in one place so main and preload cannot drift apart. */
@@ -378,7 +455,20 @@ export const Channels = {
   recapDir: 'recap:dir',
   recapPick: 'recap:pick',
   recapList: 'recap:list',
-  recapImport: 'recap:import'
+  recapImport: 'recap:import',
+
+  editorStatus: 'editor:status',
+  editorUpdate: 'editor:update',
+  editorProbe: 'editor:probe',
+  editorDownload: 'editor:download',
+  editorCancelDownload: 'editor:cancelDownload',
+  editorDefaultDir: 'editor:defaultDir',
+  editorPickFolder: 'editor:pickFolder',
+  editorCut: 'editor:cut',
+  editorCancelCut: 'editor:cancelCut',
+  editorReveal: 'editor:reveal',
+  /** main to window */
+  editorProgress: 'editor:progress'
 } as const;
 
 /** The folder inside a vault that holds sessions; Systems/ (phase 2) sits beside it. */

@@ -31,6 +31,12 @@ export interface Prefs {
   /** 0..1 */
   volume: number;
   muted: boolean;
+  /** where downloaded videos go; '' means the computer's Videos folder (Video Notes' name) */
+  downloadDir: string;
+  /** where cut clips go: the vault's Clips folder, the Systems attachments, or a folder */
+  clipPlace: 'vault' | 'systems' | 'folder';
+  /** the folder, when clipPlace is 'folder' */
+  clipFolder: string;
 }
 
 export const HOLD_MIN = 0.01;
@@ -94,7 +100,10 @@ export function parsePrefs(raw: string | null, random?: () => number): { prefs: 
     notePanelOpen: stored.notePanelOpen !== false,
     hudOpen: stored.hudOpen !== false,
     volume: typeof stored.volume === 'number' ? Math.min(1, Math.max(0, stored.volume)) : 1,
-    muted: !!stored.muted
+    muted: !!stored.muted,
+    downloadDir: text(stored.downloadDir),
+    clipPlace: stored.clipPlace === 'systems' || stored.clipPlace === 'folder' ? stored.clipPlace : 'vault',
+    clipFolder: text(stored.clipFolder)
   };
   /* a new install id has to be saved at once, or the next start would make another */
   return { prefs, stored, changed: prefs.authorId !== stored.authorId };

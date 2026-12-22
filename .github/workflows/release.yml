@@ -52,12 +52,37 @@ jobs:
           npm run typecheck
           npm test
 
+      # The programs the Video editor runs: yt-dlp, a small JavaScript engine for it, and
+      # ffmpeg, pinned by version and SHA-256 in build/tools.json and refused if a byte
+      # differs. Cached on that file, so a release that changes nothing about them does
+      # not fetch ~150 MB again. Fetched before the app tests, so the clip test cuts a
+      # real clip with them.
+      - name: Cache the bundled video tools
+        uses: actions/cache@v4
+        with:
+          path: build/tools
+          key: video-tools-${{ hashFiles('build/tools.json') }}
+
+      - name: Fetch the bundled video tools
+        run: node scripts/fetch-tools.cjs
+
       # Builds out/, then drives the real app through Playwright.
       - name: App tests
         run: npm run test:e2e
 
       - name: Build the installer and the portable exe
         run: npx electron-builder --publish never
+
+      # An app built without the tools looks the same until someone tries to download a
+      # video, so look rather than assume.
+      - name: The video tools are in the build
+        shell: bash
+        run: |
+          dir=dist/win-unpacked/resources/tools
+          ls -l "$dir" || { echo "no tools folder in the build"; exit 1; }
+          for f in yt-dlp.exe qjs.exe ffmpeg.exe tools.json THIRD-PARTY-NOTICES.md; do
+            test -s "$dir/$f" || { echo "missing from the build: $f"; exit 1; }
+          done
 
       # Uploaded by name, rather than by electron-builder's own publisher, which would
       # also send latest.yml and a .blockmap that only an auto-updater reads.

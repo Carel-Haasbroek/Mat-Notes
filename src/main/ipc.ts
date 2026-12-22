@@ -18,6 +18,7 @@ import { importRecap, listRecaps } from './recapImport.ts';
 import { embedKind } from '@shared/markdown';
 import { copyMapTo } from './studyCopy.ts';
 import { writePhoneExport } from './phoneExport.ts';
+import { registerEditor } from './editorIpc.ts';
 
 /* this run of the app, for telling its own edit locks from others' */
 const SESSION = randomUUID();
@@ -608,6 +609,12 @@ export function registerIpc(s: Services): void {
     return file ? describeVideo(s, file) : null;
   });
   ipcMain.handle(C.videoStat, (_e, file: unknown) => (str(file) ? describeVideo(s, str(file)) : null));
+
+  registerEditor(
+    s,
+    (file) => describeVideo(s, file),
+    (title) => pick(s.window(), { title, properties: ['openDirectory', 'createDirectory'] })
+  );
 }
 
 /* Counting sessions means opening the vault, so it is done here rather than asked of
