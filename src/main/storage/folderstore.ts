@@ -76,6 +76,13 @@ const RECORD_FAMILIES = [
     prefix: 'vnotes:clips:',
     file: /^clips\..+\.json$/i,
     sets: { clips: (a: any, b: any) => (a.start || 0) - (b.start || 0) || String(a.id).localeCompare(String(b.id)) }
+  },
+  /* Mat Notes: a session's extra camera angles, each with its offset from the main video */
+  {
+    kind: 'angles',
+    prefix: 'vnotes:angles:',
+    file: /^angles\..+\.json$/i,
+    sets: { angles: (a: any, b: any) => (a.created || 0) - (b.created || 0) || String(a.id).localeCompare(String(b.id)) }
   }
 ];
 

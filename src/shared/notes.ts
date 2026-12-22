@@ -37,6 +37,8 @@ export interface Note {
   image?: string;
   /** an old transparent PNG of just the drawing, from a tool that no longer exists */
   overlayImage?: string;
+  /** the camera angle the drawing was made on; none means the main video */
+  angle?: string;
   at?: number;
   [other: string]: unknown;
 }
@@ -132,7 +134,7 @@ export function withoutComment(note: Note, commentId: string, legacyAuthor = '')
 }
 
 /** A new note at a moment, its text becoming the thread's first comment. */
-export function makeNote(time: number, text: string, author: string, drawing: Pick<Note, 'shapes' | 'canvasW' | 'canvasH' | 'image'>, now = Date.now()): Note {
+export function makeNote(time: number, text: string, author: string, drawing: Pick<Note, 'shapes' | 'canvasW' | 'canvasH' | 'image' | 'angle'>, now = Date.now()): Note {
   const first = text.trim();
   return {
     id: uid(now),

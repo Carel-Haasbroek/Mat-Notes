@@ -22,11 +22,14 @@ import {
   type Shape,
   type TrashRow
 } from '@shared/notes';
+import { ANGLES_PREFIX, MAIN, anglesRecord, drawnOn, fmtOffset, newAngleId, nextLabel, noteAngle, offsetFromMarks, parseAngles, round3, type Angle } from '@shared/angles';
 import { SUMMARY_PREFIX, safeFileName } from '@shared/backup';
 import { HOLD_MAX, HOLD_MIN, clampHold } from '@shared/prefs';
-import { entryName, fmt, relTime, siblingKey } from '@shared/sessions';
+import { entryName, fmt, parseYouTube, relTime, siblingKey } from '@shared/sessions';
 import { canvasSize, drawShape, paintNote, pointAt, shapesThumb } from '../review/draw';
 import { clipSource, createFileSource, createYouTubeSource, type Player } from '../review/player';
+import { createSynced, type SyncedPlayer } from '../review/synced';
+import { AnglesPanel, AngleTiles, type TileInfo } from './AnglesPanel';
 import { useApp } from '../state/app';
 import { useSessions } from '../state/sessions';
 import { Confirm, Dialog } from './Dialog';
@@ -38,7 +41,9 @@ type Tool = 'pen' | 'arrow' | 'rect';
 /* What the page keeps between renders without redrawing: the player's own clock,
    timers and the drawing in progress. */
 interface Live {
-  player: Player | null;
+  player: SyncedPlayer | null;
+  /** angle id -> the source it was opened from, so a located file is reopened */
+  added: Map<string, string>;
   key: string;
   lastSync: number;
   overlayKey: string | null;
@@ -75,6 +80,7 @@ export function ReviewPage(props: { active: boolean }) {
   const listRef = useRef<HTMLDivElement>(null);
   const frameBuf = useRef<HTMLCanvasElement | null>(null);
   const live = useRef<Live>({
+    added: new Map(),
     player: null,
     key: '',
     lastSync: 0,
@@ -116,6 +122,34 @@ export function ReviewPage(props: { active: boolean }) {
   const [trashOpen, setTrashOpen] = useState(false);
   /* a revealed note opens the strip, even if it was collapsed; that is not saved */
   const [stripOpen, setStripOpen] = useState(prefs.notePanelOpen);
+  /* camera angles */
+  const [angles, setAngles] = useState<Angle[]>([]);
+  const anglesRef = useRef<Angle[]>([]);
+  const [lead, setLeadState] = useState<string>(MAIN);
+  const leadRef = useRef<string>(MAIN);
+  const [layout, setLayoutState] = useState<'lead' | 'side'>('lead');
+  const layoutRef = useRef<'lead' | 'side'>('lead');
+  const [second, setSecondState] = useState<string>('');
+  const secondRef = useRef('');
+  const [lining, setLining] = useState(false);
+  const [anglesOpen, setAnglesOpen] = useState(false);
+  const [missing, setMissing] = useState<Record<string, boolean>>({});
+  const [, setAngleTick] = useState(0);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
+  const slotEls = useRef(new Map<string, HTMLDivElement>());
+  const tileEls = useRef(new Map<string, HTMLDivElement>());
+  const setLeadId = (id: string) => {
+    leadRef.current = id;
+    setLeadState(id);
+  };
+  const setSecond = (id: string) => {
+    secondRef.current = id;
+    setSecondState(id);
+  };
+  /* each angle turns on its own; the main video's turn is kept on the session */
+  const rotOf = (id: string): number => (id === MAIN ? rotationRef.current : (anglesRef.current.find((a) => a.id === id)?.rotation ?? 0));
+  const rotNow = (): number => rotOf(leadRef.current);
 
   /* the latest values, for callbacks the player holds on to */
   const prefsRef = useRef(prefs);
@@ -181,13 +215,16 @@ export function ReviewPage(props: { active: boolean }) {
       syncNotePanel(t);
       if (l.drawing) return;
       const reached = triggeredNotes(notesRef.current, t, prev, isSeek, prefsRef.current.overlayHold);
-      if (!reached.length) return; /* the timer does the hiding */
-      const k = reached.map((n) => n.id).join(',');
+      /* a drawing shows on the angle it was drawn on */
+      const ids = new Set(anglesRef.current.map((a) => a.id));
+      const shown = reached.filter((n) => drawnOn(n, leadRef.current, ids));
+      if (!shown.length) return; /* the timer does the hiding */
+      const k = shown.map((n) => n.id).join(',');
       if (k === l.overlayKey && l.overlayTimer) return;
       l.overlayKey = k;
       const c = canvasRef.current;
       if (!c) return;
-      const sz = canvasSize(l.player?.getAspect() ?? null, rotationRef.current);
+      const sz = canvasSize(l.player?.getAspect() ?? null, rotNow());
       c.width = sz.w;
       c.height = sz.h;
       const g = c.getContext('2d')!;
@@ -199,7 +236,7 @@ export function ReviewPage(props: { active: boolean }) {
       };
       const cs = getComputedStyle(document.documentElement);
       const col = { field: cs.getPropertyValue('--field').trim() || '#191429', accent: cs.getPropertyValue('--accent').trim() || '#e8689f' };
-      reached.forEach((n) => paintNote(g, n, again, col));
+      shown.forEach((n) => paintNote(g, n, again, col));
       setCanvasMode('review');
       l.reviewing = true;
       startHide(prefsRef.current.overlayHold * 1000);
@@ -215,6 +252,48 @@ export function ReviewPage(props: { active: boolean }) {
     hideOverlay();
   };
 
+  /* ---------- placing the angles ---------- */
+  /* Every video lives in one layer and is lined up with an empty box: the large view,
+     the side view or its tile. Moving a picture is only ever a change of position, so
+     a YouTube player is never torn down and reloaded by a swap. */
+  const layoutAngles = useCallback(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    const ar = area.getBoundingClientRect();
+    const known = new Set([MAIN, ...anglesRef.current.map((a) => a.id)]);
+    const side = sideRef.current;
+    if (side) {
+      const sp = live.current.player;
+      const a = sp?.angle(secondRef.current)?.getAspect();
+      const deg = rotOf(secondRef.current);
+      const r = a?.w && a.h ? a.w / a.h : 16 / 9;
+      side.style.setProperty('--ar', String(deg === 90 || deg === 270 ? 1 / r : r));
+    }
+    for (const [id, box] of slotEls.current) {
+      if (!known.has(id)) continue;
+      const target = id === leadRef.current ? wrapRef.current : layoutRef.current === 'side' && id === secondRef.current ? sideRef.current : tileEls.current.get(id);
+      if (!target || !target.isConnected || target.offsetParent === null) {
+        box.style.display = 'none';
+        continue;
+      }
+      const r = target.getBoundingClientRect();
+      box.style.display = 'block';
+      box.style.left = r.left - ar.left + 'px';
+      box.style.top = r.top - ar.top + 'px';
+      box.style.width = r.width + 'px';
+      box.style.height = r.height + 'px';
+      box.dataset.big = String(id === leadRef.current);
+      const spin = box.querySelector<HTMLElement>('[data-spin]');
+      if (!spin) continue;
+      const deg = rotOf(id);
+      const quarter = deg === 90 || deg === 270;
+      spin.style.width = (quarter ? r.height : r.width) + 'px';
+      spin.style.height = (quarter ? r.width : r.height) + 'px';
+      spin.style.setProperty('--rot', deg + 'deg');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /* ---------- sizing and turning the picture ---------- */
   const applyRotation = useCallback(() => {
     const wrap = wrapRef.current;
@@ -222,24 +301,33 @@ export function ReviewPage(props: { active: boolean }) {
     if (!wrap || !rotor) return;
     const a = live.current.player?.getAspect();
     const ar = a?.w && a.h ? a.w / a.h : 16 / 9;
-    const quarter = rotationRef.current === 90 || rotationRef.current === 270;
+    const deg = rotNow();
+    const quarter = deg === 90 || deg === 270;
     wrap.style.setProperty('--ar', String(quarter ? 1 / ar : ar));
-    rotor.style.setProperty('--rot', rotationRef.current + 'deg');
+    rotor.style.setProperty('--rot', deg + 'deg');
     /* a turned box cannot be made to fill by scaling, so it is sized with sides swapped */
     const r = wrap.getBoundingClientRect();
     if (r.width && r.height) {
       rotor.style.width = (quarter ? r.height : r.width) + 'px';
       rotor.style.height = (quarter ? r.width : r.height) + 'px';
     }
-  }, []);
+    layoutAngles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutAngles]);
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
     const ro = new ResizeObserver(() => applyRotation());
     ro.observe(wrap);
+    if (areaRef.current) ro.observe(areaRef.current);
     return () => ro.disconnect();
   }, [applyRotation, key]);
+
+  /* the boxes move with every layout change; placing six boxes is cheap */
+  useLayoutEffect(() => {
+    layoutAngles();
+  });
 
   /* ---------- the controls fade when the pointer rests during playback ---------- */
   const showHud = useCallback(() => {
@@ -261,7 +349,14 @@ export function ReviewPage(props: { active: boolean }) {
     const l = live.current;
     l.player?.destroy();
     l.player = null;
+    l.added.clear();
     l.key = key;
+    anglesRef.current = [];
+    setAngles([]);
+    setLeadId(MAIN);
+    setSecond('');
+    setLining(false);
+    setMissing({});
     clearHideTimer();
     l.overlayRemaining = 0;
     l.lastSync = 0;
@@ -285,19 +380,24 @@ export function ReviewPage(props: { active: boolean }) {
     const holder = ytRef.current;
     if (!key || !video || !holder) return;
 
-    let p: Player;
+    let raw: Player;
     if (youtubeId) {
       video.style.display = 'none';
       holder.style.display = 'block';
-      p = segEnd > segStart ? clipSource(createYouTubeSource(holder, youtubeId, segStart, segEnd), segStart, segEnd) : createYouTubeSource(holder, youtubeId);
+      raw = segEnd > segStart ? clipSource(createYouTubeSource(holder, youtubeId, segStart, segEnd), segStart, segEnd) : createYouTubeSource(holder, youtubeId);
     } else if (fileUrl) {
       holder.style.display = 'none';
       video.style.display = 'block';
-      p = createFileSource(video, fileUrl);
+      raw = createFileSource(video, fileUrl);
     } else {
       return;
     }
+    /* the main video, with any angles added once it is ready */
+    const p = createSynced(raw);
     l.player = p;
+    p.onAngles = () => {
+      if (live.current.player === p) setAngleTick((n) => n + 1);
+    };
     p.setVolume(prefsRef.current.volume);
     p.setMuted(prefsRef.current.muted);
 
@@ -348,13 +448,17 @@ export function ReviewPage(props: { active: boolean }) {
 
     let gone = false;
     void (async () => {
-      const [raw, rawTrash, canWrite] = await Promise.all([
+      const [rawNotes, rawTrash, canWrite, rawAngles] = await Promise.all([
         window.matNotes.store.get(key),
         window.matNotes.store.get(siblingKey(key, TRASH_PREFIX)),
-        window.matNotes.sessions.writable(key).catch(() => true)
+        window.matNotes.sessions.writable(key).catch(() => true),
+        window.matNotes.store.get(siblingKey(key, ANGLES_PREFIX))
       ]);
       if (gone) return;
-      const list = parseNotes(raw).sort(byTime);
+      const found = parseAngles(rawAngles);
+      anglesRef.current = found;
+      setAngles(found);
+      const list = parseNotes(rawNotes).sort(byTime);
       notesRef.current = list;
       setNotes(list);
       useSessions.getState().setNotes(key, list);
@@ -367,6 +471,55 @@ export function ReviewPage(props: { active: boolean }) {
     // the player follows the video, not every change to the session's entry
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, youtubeId, fileUrl, segStart, segEnd]);
+
+  /* ---------- angles: opened once the main video is ready ---------- */
+  useEffect(() => {
+    const sp = live.current.player;
+    const l = live.current;
+    if (!sp || !ready) return;
+    const want = new Set(angles.map((a) => a.id));
+    for (const id of [...l.added.keys()]) {
+      if (want.has(id)) continue;
+      sp.remove(id);
+      l.added.delete(id);
+    }
+    for (const a of angles) {
+      const sig = a.kind === 'file' ? 'f:' + (a.filePath ?? '') : 'y:' + (a.videoId ?? '');
+      if (l.added.get(a.id) === sig) {
+        sp.setOffset(a.id, a.offset);
+        continue;
+      }
+      const spin = slotEls.current.get(a.id)?.querySelector<HTMLElement>('[data-spin]');
+      if (!spin) continue;
+      if (l.added.has(a.id)) sp.remove(a.id);
+      l.added.set(a.id, sig);
+      spin.innerHTML = '';
+      if (a.kind === 'youtube') {
+        const holder = document.createElement('div');
+        holder.className = styles.ytFill!;
+        spin.appendChild(holder);
+        sp.add(a.id, createYouTubeSource(holder, a.videoId ?? ''), a.offset);
+        continue;
+      }
+      void (async () => {
+        const v = a.filePath ? await window.matNotes.video.stat(a.filePath) : null;
+        if (live.current.player !== sp || l.added.get(a.id) !== sig) return;
+        setMissing((m) => {
+          const n = { ...m };
+          if (v) delete n[a.id];
+          else n[a.id] = true;
+          return n;
+        });
+        if (!v) return;
+        const video = document.createElement('video');
+        video.playsInline = true;
+        video.preload = 'metadata';
+        video.setAttribute('data-testid', 'angle-video');
+        spin.appendChild(video);
+        sp.add(a.id, createFileSource(video, v.url), a.offset);
+      })();
+    }
+  }, [angles, ready]);
 
   /* each session remembers its turn */
   const savedRotation = typeof current?.entry.rotation === 'number' ? current.entry.rotation : 0;
@@ -449,9 +602,18 @@ export function ReviewPage(props: { active: boolean }) {
     setTime(t);
     syncOverlay(t, true);
   };
-  const jumpTo = (t: number) => {
+  const jumpTo = (t: number, note?: Note) => {
     const p = live.current.player;
     if (!p) return;
+    /* a note drawn on another angle brings that angle up, where it can */
+    if (note && !lining && !live.current.drawing) {
+      const want = noteAngle(note, new Set(anglesRef.current.map((a) => a.id)));
+      if (want !== leadRef.current) {
+        p.pause();
+        p.setTime(t);
+        makeLead(want, true);
+      }
+    }
     p.pause();
     p.setTime(t);
     setTime(t);
@@ -475,6 +637,14 @@ export function ReviewPage(props: { active: boolean }) {
   const rotate = () => {
     const p = live.current.player;
     if (!p || !key) return;
+    if (leadRef.current !== MAIN) {
+      const id = leadRef.current;
+      void saveAngles(anglesRef.current.map((a) => (a.id === id ? { ...a, rotation: ((a.rotation ?? 0) + 90) % 360 } : a)));
+      applyRotation();
+      live.current.overlayKey = null;
+      syncOverlay(p.getTime(), true);
+      return;
+    }
     const deg = (rotationRef.current + 90) % 360;
     rotationRef.current = deg;
     setRotation(deg);
@@ -510,7 +680,7 @@ export function ReviewPage(props: { active: boolean }) {
     hideOverlay();
     p.pause();
     l.capturedTime = p.getTime();
-    const sz = canvasSize(p.getAspect(), rotationRef.current);
+    const sz = canvasSize(p.getAspect(), rotNow());
     c.width = sz.w;
     c.height = sz.h;
     frameBuf.current ??= document.createElement('canvas');
@@ -519,7 +689,7 @@ export function ReviewPage(props: { active: boolean }) {
     l.hasFrame = false;
     if (p.canCaptureFrame()) {
       try {
-        p.captureFrame(frameBuf.current.getContext('2d')!, sz.w, sz.h, rotationRef.current);
+        p.captureFrame(frameBuf.current.getContext('2d')!, sz.w, sz.h, rotNow());
         l.hasFrame = true;
       } catch {
         notify('Could not capture this frame.');
@@ -554,7 +724,8 @@ export function ReviewPage(props: { active: boolean }) {
       shapes: l.shapes,
       canvasW: c.width,
       canvasH: c.height,
-      image: l.hasFrame ? c.toDataURL('image/jpeg', 0.72) : shapesThumb(l.shapes, c.width, c.height)
+      image: l.hasFrame ? c.toDataURL('image/jpeg', 0.72) : shapesThumb(l.shapes, c.width, c.height),
+      ...(leadRef.current !== MAIN ? { angle: leadRef.current } : {})
     });
     const list = [...notesRef.current, note].sort(byTime);
     exitDraw();
@@ -572,7 +743,7 @@ export function ReviewPage(props: { active: boolean }) {
     if (!l.drawing) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    const pt = pointAt(e.currentTarget, e, rotationRef.current);
+    const pt = pointAt(e.currentTarget, e, rotNow());
     const { tool: t, color: col, size: sz } = toolRef.current;
     l.active = t === 'pen' ? { tool: 'pen', color: col, size: sz, points: [pt] } : { tool: t, color: col, size: sz, a: pt, b: pt };
     redraw();
@@ -580,7 +751,7 @@ export function ReviewPage(props: { active: boolean }) {
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const a = live.current.active;
     if (!a) return;
-    const pt = pointAt(e.currentTarget, e, rotationRef.current);
+    const pt = pointAt(e.currentTarget, e, rotNow());
     if (a.tool === 'pen') a.points.push(pt);
     else a.b = pt;
     redraw();
@@ -660,6 +831,130 @@ export function ReviewPage(props: { active: boolean }) {
     if (file) notify('Saved the drawing to ' + file + '.');
   };
 
+  /* ---------- camera angles ---------- */
+  const saveAngles = async (list: Angle[], removed: string[] = []): Promise<void> => {
+    anglesRef.current = list;
+    setAngles(list);
+    const ok = await window.matNotes.store.set(siblingKey(key, ANGLES_PREFIX), anglesRecord(list, removed));
+    if (!ok) notify('The angles could not be saved: is this vault read-only?');
+  };
+
+  const angleName = (id: string): string => (id === MAIN ? 'The main video' : (anglesRef.current.find((a) => a.id === id)?.label ?? 'That angle'));
+
+  /* makes an angle the large one; quiet is for a jump, which says nothing if it cannot */
+  const makeLead = (id: string, quiet = false): boolean => {
+    const sp = live.current.player;
+    if (!sp || id === leadRef.current) return true;
+    if (missing[id]) {
+      if (!quiet) notify(angleName(id) + '’s video file could not be found. Locate it under Angles.');
+      return false;
+    }
+    if (!sp.setLead(id)) {
+      if (!quiet) {
+        const st = sp.status(id);
+        notify(angleName(id) + (!sp.isReady(id) ? ' is still loading.' : st === 'before' ? ' has not started yet at this moment.' : ' has already ended at this moment.'));
+      }
+      return false;
+    }
+    const was = leadRef.current;
+    setLeadId(id);
+    if (secondRef.current === id) setSecond(was);
+    clearHideTimer();
+    live.current.overlayRemaining = 0;
+    hideOverlay();
+    applyRotation();
+    live.current.overlayKey = null;
+    syncOverlay(sp.getTime(), true);
+    return true;
+  };
+
+  const pickTile = (id: string) => {
+    if (layoutRef.current === 'side') return setSecond(id);
+    makeLead(id);
+  };
+
+  const setLayout = (next: 'lead' | 'side') => {
+    layoutRef.current = next;
+    setLayoutState(next);
+    if (next === 'side' && (!secondRef.current || secondRef.current === leadRef.current)) {
+      const others = [MAIN, ...anglesRef.current.map((a) => a.id)].filter((id) => id !== leadRef.current);
+      setSecond(others[0] ?? '');
+    }
+  };
+
+  const addFileAngle = async () => {
+    const v = await window.matNotes.video.open();
+    if (!v) return;
+    const a: Angle = { id: newAngleId(), label: nextLabel(anglesRef.current), kind: 'file', fileName: v.name, size: v.size, filePath: v.path, offset: 0, created: Date.now() };
+    await saveAngles([...anglesRef.current, a]);
+    notify('Added ' + a.label + '. Line it up under Angles if it does not start with the main video.');
+  };
+
+  const addYouTubeAngle = (text: string): boolean => {
+    const yt = parseYouTube(text);
+    if (!yt) {
+      notify('That does not look like a YouTube link.');
+      return false;
+    }
+    const a: Angle = { id: newAngleId(), label: nextLabel(anglesRef.current), kind: 'youtube', videoId: yt.videoId, url: 'https://www.youtube.com/watch?v=' + yt.videoId, offset: 0, created: Date.now() };
+    void saveAngles([...anglesRef.current, a]);
+    return true;
+  };
+
+  const updateAngle = (id: string, patch: Partial<Angle>) => saveAngles(anglesRef.current.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+
+  const nudgeAngle = (id: string, by: number) => {
+    const a = anglesRef.current.find((x) => x.id === id);
+    if (a) void updateAngle(id, { offset: round3(a.offset + by) });
+  };
+
+  const stepAngle = (id: string, by: number) => {
+    const ap = live.current.player?.angle(id);
+    if (!ap) return;
+    ap.setTime(Math.max(0, ap.getTime() + by));
+    setTimeout(() => setAngleTick((n) => n + 1), 60);
+  };
+
+  const matchAngle = (id: string) => {
+    const sp = live.current.player;
+    const ap = sp?.angle(id);
+    if (!sp || !ap) return;
+    const offset = offsetFromMarks(sp.getTime(), ap.getTime());
+    void updateAngle(id, { offset });
+    notify('Lined up: ' + angleName(id) + ' is ' + fmtOffset(offset) + ' from the main video.');
+  };
+
+  const setLiningMode = (on: boolean) => {
+    const sp = live.current.player;
+    if (!sp) return;
+    if (on) {
+      makeLead(MAIN, true);
+      sp.setLocked(false);
+    } else sp.setLocked(true);
+    setLining(on);
+  };
+
+  const removeAngle = (id: string) => {
+    setAsk({
+      title: 'Remove this angle?',
+      message: angleName(id) + ' is taken off this session. Its video file is not touched, and notes drawn on it show on the main video instead.',
+      yes: 'Remove',
+      run: () => {
+        if (leadRef.current === id) makeLead(MAIN, true);
+        if (secondRef.current === id) setSecond('');
+        void saveAngles(
+          anglesRef.current.filter((a) => a.id !== id),
+          [id]
+        );
+      }
+    });
+  };
+
+  const locateAngle = async (id: string) => {
+    const v = await window.matNotes.video.open();
+    if (v) void updateAngle(id, { filePath: v.path, fileName: v.name, size: v.size });
+  };
+
   /* an import added notes: read them again */
   const reloadSeq = useSessions((st) => st.reloadSeq);
   useEffect(() => {
@@ -737,6 +1032,31 @@ export function ReviewPage(props: { active: boolean }) {
   const panelThread = panelNote ? commentsOf(panelNote, legacy) : [];
   const disabled = !ready;
   const quiet = prefs.muted || prefs.volume === 0;
+  const sideOn = angles.length > 0 && layout === 'side' && !!second;
+  const sp = live.current.player;
+  const slotState = (id: string): string => {
+    if (id === lead || !sp) return '';
+    if (missing[id]) return 'File not found';
+    if (!sp.has(id) || !sp.isReady(id)) return 'Loading…';
+    const st = sp.status(id);
+    return st === 'before' ? 'Not started' : st === 'after' ? 'Ended' : '';
+  };
+  const tiles: TileInfo[] = angles.length
+    ? [
+        { id: MAIN, label: 'Main video', kind: current.entry.kind === 'youtube' ? ('youtube' as const) : ('file' as const) },
+        ...angles.map((a) => ({ id: a.id, label: a.label, kind: a.kind }))
+      ]
+        .filter((t) => t.id !== lead && !(sideOn && t.id === second))
+        .map((t) => ({ ...t, state: slotState(t.id) }))
+    : [];
+  const setSlot = (id: string) => (el: HTMLDivElement | null) => {
+    if (el) slotEls.current.set(id, el);
+    else slotEls.current.delete(id);
+  };
+  const setTileBox = (id: string, el: HTMLDivElement | null) => {
+    if (el) tileEls.current.set(id, el);
+    else tileEls.current.delete(id);
+  };
 
   return (
     <div className={styles.workspace} data-testid="review-session">
@@ -750,17 +1070,27 @@ export function ReviewPage(props: { active: boolean }) {
               ? (current.entry.url ?? '') + (current.entry.segment ? '  (' + fmt(segStart) + '–' + fmt(segEnd) + ')' : '')
               : (current.video?.path ?? current.entry.filePath ?? '')}
           </span>
+          <span className={styles.grow} />
+          <button
+            type="button"
+            className={`${styles.small} ${anglesOpen ? styles.selected : ''}`}
+            aria-pressed={anglesOpen}
+            onClick={() => (anglesOpen ? (lining && setLiningMode(false), setAnglesOpen(false)) : setAnglesOpen(true))}
+            title="Add and line up other camera angles"
+            data-testid="angles-btn"
+          >
+            {angles.length ? 'Angles (' + (angles.length + 1) + ')' : 'Angles'}
+          </button>
           {!writable && (
             <span className={styles.readOnly} title={READ_ONLY} data-testid="review-readonly">
               Read-only
             </span>
           )}
         </div>
-        <div className={styles.stageVideo}>
-          <div ref={wrapRef} className={styles.videoWrap} onPointerMove={idleSoon} data-testid="video-wrap">
+        <div ref={areaRef} className={styles.angleArea} onPointerMove={idleSoon}>
+        <div className={styles.stageVideo} data-layout={sideOn ? 'side' : 'lead'}>
+          <div ref={wrapRef} className={styles.videoWrap} data-testid="video-wrap" data-lead={lead}>
             <div ref={rotorRef} className={styles.rotor}>
-              <video ref={videoRef} playsInline preload="metadata" data-testid="video" />
-              <div ref={ytRef} className={styles.yt} />
               <canvas
                 ref={canvasRef}
                 className={styles.canvas}
@@ -957,6 +1287,37 @@ export function ReviewPage(props: { active: boolean }) {
               </div>
             )}
           </div>
+          {sideOn && (
+            <div ref={sideRef} className={styles.sideWrap} data-testid="side-view" data-angle-id={second}>
+              <button type="button" className={styles.sideSwap} disabled={drawing} onClick={() => makeLead(second)} title="Make this the large angle" data-testid="side-swap">
+                ⇄ Make large
+              </button>
+            </div>
+          )}
+        </div>
+
+        <AngleTiles tiles={tiles} disabled={drawing || lining} side={sideOn} setBox={setTileBox} onPick={pickTile} />
+
+        {/* the pictures themselves, lined up with the boxes above */}
+        <div className={styles.angleLayer}>
+          <div className={styles.slot} ref={setSlot(MAIN)} data-testid="slot-main">
+            <div data-spin className={styles.spin}>
+              <video ref={videoRef} playsInline preload="metadata" data-testid="video" />
+              <div ref={ytRef} className={styles.yt} />
+            </div>
+            {slotState(MAIN) && <span className={styles.slotState}>{slotState(MAIN)}</span>}
+          </div>
+          {angles.map((a) => (
+            <div key={a.id} className={styles.slot} ref={setSlot(a.id)} data-testid="slot" data-angle-id={a.id}>
+              <div data-spin className={styles.spin} />
+              {slotState(a.id) && (
+                <span className={styles.slotState} data-testid="slot-state">
+                  {slotState(a.id)}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
         </div>
 
         <div className={styles.timeline}>
@@ -988,13 +1349,40 @@ export function ReviewPage(props: { active: boolean }) {
                     style={{ left: (n.time / duration) * 100 + '%' }}
                     title={fmt(n.time) + (lines.length ? ' — ' + lines.join('  ·  ') : '')}
                     aria-label={'Note at ' + fmt(n.time)}
-                    onClick={() => jumpTo(n.time)}
+                    onClick={() => jumpTo(n.time, n)}
                     data-testid="mark"
                   />
                 );
               })}
           </div>
         </div>
+
+        {anglesOpen && !drawing && (
+          <AnglesPanel
+            mainLabel={current.entry.kind === 'youtube' ? 'Main video (YouTube)' : (current.entry.fileName ?? 'Main video')}
+            angles={angles}
+            writable={writable}
+            lining={lining}
+            layout={layout}
+            missing={missing}
+            sessionTime={time}
+            angleTime={(id) => live.current.player?.angle(id)?.getTime() ?? 0}
+            onAddFile={() => void addFileAngle()}
+            onAddYouTube={addYouTubeAngle}
+            onLabel={(id, label) => void updateAngle(id, { label })}
+            onNudge={nudgeAngle}
+            onStep={stepAngle}
+            onMatch={matchAngle}
+            onRemove={removeAngle}
+            onLocate={(id) => void locateAngle(id)}
+            onLayout={setLayout}
+            onLining={setLiningMode}
+            onClose={() => {
+              if (lining) setLiningMode(false);
+              setAnglesOpen(false);
+            }}
+          />
+        )}
 
         {drawing && (
           <div className={styles.drawBar} data-testid="draw-toolbar">
@@ -1076,7 +1464,7 @@ export function ReviewPage(props: { active: boolean }) {
               writable={writable}
               userName={prefs.userName}
               legacy={legacy}
-              onJump={() => jumpTo(n.time)}
+              onJump={() => jumpTo(n.time, n)}
               onView={() => setLightbox(n)}
               onDelete={() => removeNote(n)}
               onComment={(text) => {
@@ -1121,7 +1509,7 @@ export function ReviewPage(props: { active: boolean }) {
               onClick={() => {
                 const n = lightbox;
                 setLightbox(null);
-                jumpTo(n.time);
+                jumpTo(n.time, n);
               }}
             >
               Jump to this moment
