@@ -102,6 +102,52 @@ export interface BackupResult {
   reason?: string;
 }
 
+/** Import from Video Notes. */
+export interface ImportCounts {
+  sessions: number;
+  notes: number;
+  comments: number;
+  drawings: number;
+  summaries: number;
+  clips: number;
+}
+
+export interface ImportCheckResult {
+  ok: boolean;
+  reason?: string;
+  source?: ImportCounts;
+  target?: ImportCounts;
+  fresh?: number;
+  existing?: number;
+}
+
+export interface ImportRunResult extends ImportCheckResult {
+  after?: ImportCounts;
+  copied?: number;
+  besides?: number;
+  stillDeleted?: number;
+  done?: number;
+  problem?: string;
+}
+
+export interface VideoNotesPrefs {
+  userName: string;
+  authorId: string;
+  legacyAuthor: string;
+  theme: string;
+}
+
+export interface ImportApi {
+  /** Video Notes' vaults and settings on this computer, if it has any */
+  sources(): Promise<{ vaults: { name: string; path: string; available: boolean }[]; prefs: VideoNotesPrefs | null }>;
+  /** asks for a Video Notes vault folder; null if cancelled */
+  pick(): Promise<string | null>;
+  /** counts both sides; nothing is copied */
+  check(source: string, vaultId: string): Promise<ImportCheckResult>;
+  /** copies the sessions in, checking each one */
+  run(source: string, vaultId: string): Promise<ImportRunResult>;
+}
+
 /** Saving a file the user names, and reading one they pick. */
 export interface FilesApi {
   /** asks where to save text; returns the path written, or null if cancelled */
@@ -155,6 +201,7 @@ export interface MatNotesApi {
   sessions: SessionsApi;
   video: VideoApi;
   files: FilesApi;
+  importer: ImportApi;
 }
 
 /** IPC channel names, kept in one place so main and preload cannot drift apart. */
@@ -193,7 +240,11 @@ export const Channels = {
   vaultBackup: 'vault:backup',
   fileSaveText: 'file:saveText',
   fileSaveImage: 'file:saveImage',
-  fileOpenText: 'file:openText'
+  fileOpenText: 'file:openText',
+  importSources: 'import:sources',
+  importPick: 'import:pick',
+  importCheck: 'import:check',
+  importRun: 'import:run'
 } as const;
 
 /** The folder inside a vault that holds sessions; Systems/ (phase 2) sits beside it. */

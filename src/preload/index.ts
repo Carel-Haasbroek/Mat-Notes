@@ -49,6 +49,12 @@ const api: MatNotesApi = {
     saveText: (name, text, kind) => call(C.fileSaveText, name, text, kind),
     saveImage: (name, dataUrl) => call(C.fileSaveImage, name, dataUrl),
     openText: (kind) => call(C.fileOpenText, kind)
+  },
+  importer: {
+    sources: () => call(C.importSources),
+    pick: () => call(C.importPick),
+    check: (source, vaultId) => call(C.importCheck, source, vaultId),
+    run: (source, vaultId) => call(C.importRun, source, vaultId)
   }
 };
 

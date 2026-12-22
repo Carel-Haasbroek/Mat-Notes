@@ -86,6 +86,8 @@ export function AskText(props: {
   onSave: (text: string) => void;
   onCancel?: () => void;
   testId?: string;
+  /** shown under the field */
+  extra?: React.ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -120,6 +122,7 @@ export function AskText(props: {
           </button>
         )}
       </form>
+      {props.extra}
     </Dialog>
   );
 }

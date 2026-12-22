@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import type { MatNotesApi, VaultInfo } from '@shared/api';
-import { NAME_MAX, PREFS_KEY, authorFile, mergePrefs, parsePrefs, type Prefs } from '@shared/prefs';
+import type { MatNotesApi, VaultInfo, VideoNotesPrefs } from '@shared/api';
+import { NAME_MAX, PREFS_KEY, THEMES, authorFile, mergePrefs, parsePrefs, type Prefs } from '@shared/prefs';
 import { toolById, type ToolId } from '@shared/tools';
 
 /*
@@ -38,6 +38,10 @@ export interface AppState {
   /** the player's settings: hold time, pause at notes, sound, panels */
   setPlayerPrefs(patch: Partial<Pick<Prefs, 'overlayHold' | 'autoPause' | 'notePanelOpen' | 'hudOpen' | 'volume' | 'muted'>>): Promise<void>;
   setName(name: string): Promise<boolean>;
+  /** takes the name, coach id and look Video Notes was using */
+  adoptVideoNotes(p: VideoNotesPrefs): Promise<void>;
+  importOpen: boolean;
+  setImportOpen(open: boolean): void;
   setPrefsOpen(open: boolean): void;
   setAskName(mode: 'first' | 'change' | null): void;
   refreshVaults(): Promise<void>;
@@ -77,6 +81,7 @@ export const useApp = create<AppState>((set, get) => {
     open: [],
     subTab: {},
     prefsOpen: false,
+    importOpen: false,
     askName: null,
     notices: [],
 
@@ -138,6 +143,30 @@ export const useApp = create<AppState>((set, get) => {
       set({ askName: null });
       if (first) get().notify('Notes you add are signed ' + name + '.');
       return true;
+    },
+
+    async adoptVideoNotes(p) {
+      const name = p.userName.trim().slice(0, NAME_MAX);
+      if (!name) return;
+      const prefs = get().prefs;
+      /* the same coach id means the notes files copied from Video Notes are this
+         coach's own here too, so their notes stay theirs to edit */
+      const next = {
+        ...prefs,
+        userName: name,
+        authorId: p.authorId || prefs.authorId,
+        legacyAuthor: p.legacyAuthor || prefs.legacyAuthor || name,
+        theme: THEMES.some((t) => t.id === p.theme) ? p.theme : prefs.theme
+      };
+      await savePrefs(next);
+      applyTheme(next.theme);
+      await api().store.setAuthor(authorFile(name, next.authorId));
+      set({ askName: null });
+      get().notify('Brought across your name and look from Video Notes. Notes you add are signed ' + name + '.');
+    },
+
+    setImportOpen(open) {
+      set({ importOpen: open });
     },
 
     setPrefsOpen(open) {

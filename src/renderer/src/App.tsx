@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { ImportDialog } from './components/ImportDialog';
 import { Home } from './components/Home';
 import { NameDialog, Preferences } from './components/Preferences';
 import { ToolView } from './components/ToolView';
@@ -36,6 +37,7 @@ export function App() {
       </main>
       <Preferences />
       <NameDialog />
+      <ImportDialog />
       <div className={styles.notices} aria-live="polite">
         {notices.map((n) => (
           <button key={n.id} type="button" className={styles.notice} onClick={() => dismiss(n.id)} data-testid="notice">

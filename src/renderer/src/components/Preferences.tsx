@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { BackupPlan, VaultInfo } from '@shared/api';
+import type { BackupPlan, VaultInfo, VideoNotesPrefs } from '@shared/api';
 import { exportAll, importBackup } from '../state/backup';
 import { NAME_MAX, THEMES } from '@shared/prefs';
 import { useApp } from '../state/app';
@@ -221,6 +221,9 @@ function Backups() {
         <button type="button" disabled={!!busy} onClick={() => void run('import', importBackup)} data-testid="import-backup">
           {busy === 'import' ? 'Importing…' : 'Import backup…'}
         </button>
+        <button type="button" disabled={!!busy} onClick={() => useApp.getState().setImportOpen(true)} data-testid="prefs-import-vn">
+          Import from Video Notes…
+        </button>
       </div>
       <p className={styles.hint}>
         Export writes every note, comment, summary and clip into one file. Import reads a file from Mat Notes or Video
@@ -291,6 +294,12 @@ function Look() {
 /* The name prompt: on first run it cannot be skipped, since every note is signed. */
 export function NameDialog() {
   const mode = useApp((s) => s.askName);
+  const adopt = useApp((s) => s.adoptVideoNotes);
+  const [vn, setVn] = useState<VideoNotesPrefs | null>(null);
+  useEffect(() => {
+    if (mode !== 'first') return;
+    void window.matNotes.importer.sources().then((r) => setVn(r.prefs));
+  }, [mode]);
   const userName = useApp((s) => s.prefs.userName);
   const setName = useApp((s) => s.setName);
   const setAskName = useApp((s) => s.setAskName);
@@ -309,6 +318,16 @@ export function NameDialog() {
       testId="name-dialog"
       onCancel={first ? undefined : () => setAskName(null)}
       onSave={(name) => void setName(name)}
+      extra={
+        first && vn ? (
+          <div className={styles.fromVn} data-testid="name-from-vn">
+            <span>Video Notes on this computer signs notes as <strong>{vn.userName}</strong>.</span>
+            <button type="button" onClick={() => void adopt(vn)} data-testid="name-use-vn">
+              Use that name and look
+            </button>
+          </div>
+        ) : null
+      }
     />
   );
 }
