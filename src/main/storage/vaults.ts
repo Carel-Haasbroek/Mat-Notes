@@ -59,7 +59,23 @@ function writeAtomic(file: string, data: string): void {
    an NTFS deny-ACE on a directory the way the real write APIs do, so it reports a
    locked Drive/Dropbox folder as writable. A real probe write is the only check that
    agrees with what actually happens when this app tries to save. */
+/* App tests can mark folders read-only, as a student's view of a team vault on Drive
+   is; a packaged app clears this at start (see index.ts) */
+function markedReadOnly(dir: string): boolean {
+  const list = process.env.MAT_NOTES_TEST_READONLY;
+  if (!list) return false;
+  const d = path.resolve(dir).toLowerCase();
+  return list
+    .split(path.delimiter)
+    .filter(Boolean)
+    .some((r) => {
+      const root = path.resolve(r).toLowerCase();
+      return d === root || d.startsWith(root + path.sep);
+    });
+}
+
 export function writableDir(dir: string): boolean {
+  if (markedReadOnly(dir)) return false;
   const probe = path.join(dir, '.vn-write-check.' + process.pid + '.tmp');
   try {
     fs.writeFileSync(probe, '');

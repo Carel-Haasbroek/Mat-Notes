@@ -26,10 +26,18 @@ const STATUS_TEXT: Record<Status, string> = {
  * the page's edit lock. What the page links to opens in place; what links here is listed
  * beneath.
  */
-export function PageEditor(props: { vaultId: string; path: string }) {
+export function PageEditor(props: {
+  vaultId: string;
+  path: string;
+  /** reading only (Study): no Edit, and a link to a page not yet made doesn't make it */
+  readOnly?: boolean;
+  /** where a link to another page opens; Pages by default */
+  onOpenPage?: (path: string) => void;
+}) {
   const notify = useApp((s) => s.notify);
   const listing = useSystems((s) => s.byVault[props.vaultId]);
-  const writable = !!listing?.writable;
+  const writable = !props.readOnly && !!listing?.writable;
+  const openPage = props.onOpenPage ?? ((p: string) => useSystems.getState().openPage(props.vaultId, p));
   const [page, setPage] = useState<{ title: string; text: string } | null>(null);
   const [error, setError] = useState('');
   const [wantEdit, setWantEdit] = useState(false);
@@ -151,14 +159,14 @@ export function PageEditor(props: { vaultId: string; path: string }) {
 
   const openLink = async (target: string) => {
     const found = await window.matNotes.systems.resolve(props.vaultId, target);
-    if (found && /\.md$/i.test(found)) return useSystems.getState().openPage(props.vaultId, found);
+    if (found && /\.md$/i.test(found)) return openPage(found);
     if (found && /\.canvas$/i.test(found)) return useSystems.getState().openMap(props.vaultId, found);
     if (found) return;
     if (!writable) return notify('There’s no page called “' + target + '” yet.');
     const r = await window.matNotes.systems.ensurePage(props.vaultId, target);
     if (!r.ok) return notify('That page can’t be made: ' + r.reason);
     await useSystems.getState().refresh();
-    useSystems.getState().openPage(props.vaultId, r.path);
+    openPage(r.path);
   };
 
   const keepCopy = async () => {
@@ -190,7 +198,7 @@ export function PageEditor(props: { vaultId: string; path: string }) {
           {page.title}
         </h2>
         <span className={styles.status} data-testid="page-status">
-          {!writable ? 'Read-only' : lock.state === 'theirs' ? 'Viewing' : wantEdit ? STATUS_TEXT[status] : ''}
+          {props.readOnly ? '' : !writable ? 'Read-only' : lock.state === 'theirs' ? 'Viewing' : wantEdit ? STATUS_TEXT[status] : ''}
         </span>
         {editing && (
           <>
@@ -294,7 +302,7 @@ export function PageEditor(props: { vaultId: string; path: string }) {
                   <ul>
                     {backlinks.pages.map((p) => (
                       <li key={p.path}>
-                        <a className={styles.wiki} onClick={() => useSystems.getState().openPage(props.vaultId, p.path)} data-testid="backlink-page">
+                        <a className={styles.wiki} onClick={() => openPage(p.path)} data-testid="backlink-page">
                           {p.title}
                         </a>
                       </li>

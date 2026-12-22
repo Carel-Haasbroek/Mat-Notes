@@ -232,3 +232,28 @@ export const LINE_STYLES = [
 ] as const;
 export type LineStyle = (typeof LINE_STYLES)[number]['id'];
 export const lineOf = (e: CanvasEdge): LineStyle => (e.style === 'dotted' || e.style === 'thick' ? e.style : 'solid');
+
+/* a box's outline as an SVG path, so every shape takes the same colour and border */
+export function shapePath(shape: ShapeId, w: number, h: number): string {
+  const b = 2;
+  const W = w - b;
+  const H = h - b;
+  const r = (rad: number) =>
+    `M${b + rad},${b} H${W - rad} Q${W},${b} ${W},${b + rad} V${H - rad} Q${W},${H} ${W - rad},${H} H${b + rad} Q${b},${H} ${b},${H - rad} V${b + rad} Q${b},${b} ${b + rad},${b} Z`;
+  switch (shape) {
+    case 'rect':
+      return r(2);
+    case 'stadium':
+      return r(Math.min(W, H) / 2 - 1);
+    case 'circle':
+      return `M${w / 2},${b} A${(W - b) / 2},${(H - b) / 2} 0 1 1 ${w / 2 - 0.01},${b} Z`;
+    case 'diamond':
+      return `M${w / 2},${b} L${W},${h / 2} L${w / 2},${H} L${b},${h / 2} Z`;
+    case 'hexagon': {
+      const k = Math.min(H / 2, W / 4);
+      return `M${b + k},${b} H${W - k} L${W},${h / 2} L${W - k},${H} H${b + k} L${b},${h / 2} Z`;
+    }
+    default:
+      return r(Math.min(10, H / 3));
+  }
+}

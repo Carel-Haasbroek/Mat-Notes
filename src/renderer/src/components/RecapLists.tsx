@@ -100,7 +100,7 @@ export function MapsPage(props: { active: boolean }) {
                       type="button"
                       className={`${styles.row} ${picked?.vault === v.id && picked.path === m.path ? styles.selected : ''}`}
                       onClick={() => setPicked({ vault: v.id, path: m.path })}
-                      onDoubleClick={() => openMap(v.id, m.path)}
+                      onDoubleClick={() => useSystems.getState().openBest(v.id, m.path)}
                       data-testid="map-row"
                       data-path={m.path}
                     >
@@ -134,8 +134,18 @@ export function MapsPage(props: { active: boolean }) {
               </ul>
             )}
             <div className={styles.toolbar}>
-              <button type="button" className="primary" onClick={() => openMap(picked.vault, picked.path)} data-testid="open-map">
-                Open map
+              {byVault[picked.vault]?.writable && (
+                <button type="button" className="primary" onClick={() => openMap(picked.vault, picked.path)} data-testid="open-map">
+                  Edit map
+                </button>
+              )}
+              <button
+                type="button"
+                className={byVault[picked.vault]?.writable ? '' : 'primary'}
+                onClick={() => useSystems.getState().openStudy(picked.vault, picked.path)}
+                data-testid="study-map"
+              >
+                Study
               </button>
               <button type="button" onClick={() => void window.matNotes.systems.reveal(picked.vault)}>
                 Show in folder

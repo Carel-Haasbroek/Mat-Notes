@@ -20,7 +20,12 @@ interface SystemsState {
   open: { vault: string; path: string } | null;
   /** the page picked in Pages */
   page: { vault: string; path: string } | null;
+  /** the map in Study */
+  study: { vault: string; path: string } | null;
   openMap(vault: string, path: string): void;
+  openStudy(vault: string, path: string): void;
+  /** Study for a vault this coach can't write to (a student's view of the team vault), else the editor */
+  openBest(vault: string, path: string): void;
   openPage(vault: string, path: string): void;
   refresh(): Promise<void>;
   /** makes a map in the vault; returns its path, or null after saying why not */
@@ -32,6 +37,17 @@ export const useSystems = create<SystemsState>((set, get) => ({
   loading: false,
   open: null,
   page: null,
+  study: null,
+
+  openStudy(vault, path) {
+    set({ study: { vault, path } });
+    useApp.getState().showSubTab('recap', 'study');
+  },
+
+  openBest(vault, path) {
+    if (get().byVault[vault]?.writable) get().openMap(vault, path);
+    else get().openStudy(vault, path);
+  },
 
   openMap(vault, path) {
     set({ open: { vault, path } });

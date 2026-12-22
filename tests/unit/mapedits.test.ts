@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Canvas, CanvasNode } from '../../src/shared/canvas';
 import { addPage, connect, duplicate, facingSides, moveNodes, removeItems, updateEdge } from '../../src/shared/mapEdits';
 import { containerOf, contentsOf, followGroup, groupAround, tidy } from '../../src/shared/mapGroups';
+import { editSteps, pathThrough, stepsOf, withSteps } from '../../src/shared/steps';
 
 const box = (id: string, x: number, y: number, extra: Partial<CanvasNode> = {}): CanvasNode => ({ id, type: 'file', file: 'Pages/' + id + '.md', x, y, width: 200, height: 60, ...extra });
 const overlap = (a: CanvasNode, b: CanvasNode) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -88,5 +89,33 @@ describe('groups and Tidy', () => {
     const t = tidy(c, 'LR', ['a', 'b']);
     expect(t.nodes.find((n) => n.id === 'c')).toMatchObject({ x: 700, y: 700 });
     expect(overlap(t.nodes[0]!, t.nodes[1]!)).toBe(false);
+  });
+});
+
+describe('steps and paths', () => {
+  const c: Canvas = {
+    nodes: ['a', 'b', 'c', 'd', 'x'].map((id, i) => ({ id, type: 'text', text: id, x: i * 300, y: 0, width: 200, height: 60 })),
+    edges: [
+      { id: 'ab', fromNode: 'a', toNode: 'b' },
+      { id: 'bc', fromNode: 'b', toNode: 'c' },
+      { id: 'dc', fromNode: 'd', toNode: 'c', toEnd: 'none' },
+      { id: 'xa', fromNode: 'x', toNode: 'a', fromEnd: 'arrow', toEnd: 'none' }
+    ]
+  };
+  it('keeps a step order, skipping boxes that are gone', () => {
+    const s = withSteps(c, ['b', 'gone', 'a']);
+    expect(stepsOf(s)).toEqual(['b', 'a']);
+    expect(editSteps(['a', 'b', 'c'], 'c', 'earlier')).toEqual(['a', 'c', 'b']);
+    expect(editSteps(['a', 'b'], 'a', 'earlier')).toEqual(['a', 'b']);
+    expect(editSteps(['a'], 'b', 'add')).toEqual(['a', 'b']);
+    expect(editSteps(['a', 'b'], 'a', 'remove')).toEqual(['b']);
+    expect(withSteps(withSteps(c, ['a']), []).matnotes).toBeUndefined();
+  });
+  it('lights the path through a box: what leads to it and where it leads', () => {
+    const p = pathThrough(c, 'b');
+    expect([...p.nodes].sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect([...p.edges].sort()).toEqual(['ab', 'bc', 'dc']);
+    /* x→a only points back at x: from a, x is downstream */
+    expect([...pathThrough(c, 'a').nodes].sort()).toEqual(['a', 'b', 'c', 'd', 'x']);
   });
 });

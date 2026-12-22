@@ -92,7 +92,7 @@ test('builds a map: techniques, connectors, labels, moves, undo, delete, and a c
     await expect.poll(() => onDisk().edges.length).toBe(1);
 
     /* double-clicking a technique opens its page */
-    await w.locator('[data-testid="map-node"]').nth(1).dblclick();
+    await w.locator('[data-testid="map-node"]').nth(1).dblclick({ position: { x: 12, y: 30 } });
     await expect(w.getByTestId('page-details')).toContainText('Kimura');
     await w.getByTestId('subtab-editor').click();
 
