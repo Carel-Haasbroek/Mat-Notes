@@ -302,8 +302,15 @@ export function runImport(source: any, target: any): ImportReport {
     const srcDirs = dirsOf(source, key);
     for (const dir of srcDirs) {
       const rel = path.relative(source.root, dir);
-      copySession(dir, destination(target, key, rel), t);
+      const dst = destination(target, key, rel);
+      copySession(dir, dst, t);
       target.rescan();
+      /* A session holding only a summary has no file that names it; Video Notes knew it
+         from its paths index, so the vault's own index records it here the same way. */
+      if (!target.paths[key] && fs.existsSync(dst)) {
+        target.paths[key] = path.relative(target.root, dst);
+        target._savePaths();
+      }
     }
 
     /* checked before going on */

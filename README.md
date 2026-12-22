@@ -1,11 +1,13 @@
 # Mat Notes
 
-A BJJ study app for coaches and students: match review with drawings and comment
-threads on video, and (coming) system maps whose nodes are Obsidian-compatible pages.
+A BJJ study app for coaches and students: match review with drawings, comment threads
+and synced camera angles on video, and (coming) system maps whose nodes are
+Obsidian-compatible pages.
 
-It replaces two earlier apps, Video Notes and BJJ Recap Tool. Work in progress: this is
-the skeleton (milestone 1 of phase 1), a window with the tool launcher and nothing behind
-the tiles yet.
+It replaces two earlier apps, Video Notes and BJJ Recap Tool. Version 0.1.0 does
+everything Video Notes' match review does, plus synced camera angles, a whole-vault zip
+backup, and an import that copies Video Notes sessions across without changing them.
+What is in each release is in [`release-notes/`](release-notes/).
 
 ## Running from source
 
@@ -27,7 +29,8 @@ npm run check        # all three
 
 App tests point the app's data folder at a fresh temporary directory
 (`MAT_NOTES_USER_DATA`), so they never touch real settings or notes. File dialogs are
-answered from `MAT_NOTES_TEST_PICK` in a source build; a packaged app ignores it. Deleting a session sends its notes to the Recycle Bin; under test, `MAT_NOTES_TEST_TRASH` names a folder to use instead, and a packaged app ignores that too.
+answered from `MAT_NOTES_TEST_PICK` in a source build; a packaged app ignores it, and
+`MAT_NOTES_VIDEO_NOTES_DIR` points the import at a stand-in Video Notes folder. Deleting a session sends its notes to the Recycle Bin; under test, `MAT_NOTES_TEST_TRASH` names a folder to use instead, and a packaged app ignores that too.
 
 ## Layout
 
@@ -57,7 +60,8 @@ npm run dist         # dist/installer/Mat Notes Setup <version>.exe and dist/por
 ```
 
 Tagging a version on `master` is what publishes it: the release workflow builds on
-Windows and uploads the installer and the portable exe to a GitHub Release.
+Windows and uploads the installer and the portable exe to a GitHub Release. If
+`release-notes/<version>.md` exists, it becomes the release's description.
 
 ```bash
 npm version 0.0.1                      # bumps package.json, commits, tags v0.0.1

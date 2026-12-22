@@ -151,6 +151,29 @@ describe('import from Video Notes', () => {
     expect(JSON.parse(target.get('vnotes:other_9'))).toHaveLength(1);
   });
 
+  it('a session with only a summary, known to Video Notes from its paths index, comes across', () => {
+    /* found in a real shared vault: a summary written before any note, so the folder
+       holds no file that names its session; only Video Notes' paths.json does */
+    const src = temp();
+    mkdirSync(join(src, 'Comp', 'Match 1'), { recursive: true });
+    writeFileSync(join(src, 'Comp', 'Match 1', 'summary.me.md'), 'Absolutely brilliant');
+    writeFileSync(join(src, 'Comp', 'Match 1', 'summary.me.meta.json'), JSON.stringify({ updated: 5, author: 'Carel' }));
+    writeFileSync(join(src, 'Comp', 'Match 1', 'desktop.ini'), '[.ShellClassInfo]');
+    writeFileSync(join(src, 'paths.json'), JSON.stringify({ 'vnotes:m1.mp4_9': join('Comp', 'Match 1') }));
+    expect(count(openReadOnly(src))).toMatchObject({ sessions: 1, summaries: 1 });
+
+    const vault = temp();
+    const target = new FolderStore(join(vault, 'Sessions'), 'carel-1');
+    const r = runImport(openReadOnly(src), target);
+    expect(r.problem).toBeUndefined();
+    expect(r.after).toMatchObject({ sessions: 1, summaries: 1 });
+    expect(readdirSync(join(vault, 'Sessions', 'Comp', 'Match 1')).sort()).toEqual(['summary.me.md', 'summary.me.meta.json']);
+
+    /* and the vault still knows it when opened fresh */
+    const reopened = new FolderStore(join(vault, 'Sessions'), 'carel-1');
+    expect(JSON.parse(reopened.get('vnotes:summary:vnotes:m1.mp4_9')).text).toBe('Absolutely brilliant');
+  });
+
   it("finds Video Notes' vaults and settings", () => {
     const data = temp();
     mkdirSync(join(data, 'Notes'));
