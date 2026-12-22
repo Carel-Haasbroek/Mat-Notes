@@ -198,3 +198,14 @@ export function pagesOnMap(c: Canvas): string[] {
   for (const n of c.nodes) if (n.type === 'file' && typeof n.file === 'string' && /\.md$/i.test(n.file)) out.add(n.file);
   return [...out];
 }
+
+/* Obsidian's six preset colours, as it draws them; a hex colour is used as it is */
+const PRESETS: Record<string, string> = { '1': '#fb464c', '2': '#e9973f', '3': '#e0de71', '4': '#44cf6e', '5': '#53dfdd', '6': '#a882ff' };
+export const PRESET_COLORS = Object.entries(PRESETS).map(([id, css]) => ({ id, css }));
+
+/** A canvas colour as CSS, or undefined for none / one this can't read. */
+export function colorValue(c: CanvasColor | undefined): string | undefined {
+  if (!c) return undefined;
+  if (PRESETS[c]) return PRESETS[c];
+  return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c) ? c : undefined;
+}

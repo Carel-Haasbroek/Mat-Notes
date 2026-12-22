@@ -23,6 +23,9 @@ test('makes a map as a .canvas file, and lists maps and pages made outside the a
     await expect(w.getByTestId('notice').last()).toContainText('can’t hold');
     await w.getByTestId('new-map-dialog').locator('input').fill('Side control');
     await w.getByTestId('new-map-dialog').getByRole('button', { name: 'Save' }).click();
+    /* a new map opens in the editor; back to the list */
+    await expect(w.getByTestId('map-title')).toHaveText('Side control');
+    await w.getByTestId('subtab-maps').click();
 
     await expect(w.getByTestId('map-row')).toHaveCount(1);
     await expect(w.getByTestId('map-row')).toContainText('Side control');

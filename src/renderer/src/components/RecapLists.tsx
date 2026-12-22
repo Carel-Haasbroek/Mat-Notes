@@ -41,6 +41,7 @@ export function MapsPage(props: { active: boolean }) {
   const { vaults, view, shown } = useShown(props.active);
   const byVault = useSystems((s) => s.byVault);
   const createMap = useSystems((s) => s.createMap);
+  const openMap = useSystems((s) => s.openMap);
   const notify = useApp((s) => s.notify);
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState<{ vault: string; path: string } | null>(null);
@@ -93,6 +94,7 @@ export function MapsPage(props: { active: boolean }) {
                       type="button"
                       className={`${styles.row} ${picked?.vault === v.id && picked.path === m.path ? styles.selected : ''}`}
                       onClick={() => setPicked({ vault: v.id, path: m.path })}
+                      onDoubleClick={() => openMap(v.id, m.path)}
                       data-testid="map-row"
                       data-path={m.path}
                     >
@@ -125,10 +127,14 @@ export function MapsPage(props: { active: boolean }) {
                 ))}
               </ul>
             )}
-            <p className={styles.dim}>Drawing and editing maps comes in the next update.</p>
-            <button type="button" onClick={() => void window.matNotes.systems.reveal(picked.vault)}>
-              Show in folder
-            </button>
+            <div className={styles.toolbar}>
+              <button type="button" className="primary" onClick={() => openMap(picked.vault, picked.path)} data-testid="open-map">
+                Open map
+              </button>
+              <button type="button" onClick={() => void window.matNotes.systems.reveal(picked.vault)}>
+                Show in folder
+              </button>
+            </div>
           </>
         )}
       </aside>
@@ -151,7 +157,7 @@ export function MapsPage(props: { active: boolean }) {
             void createMap(target.id, name).then((path) => {
               if (path) {
                 setPicked({ vault: target.id, path });
-                notify('Made the map “' + name.trim() + '”.');
+                openMap(target.id, path);
               }
             });
           }}
@@ -164,7 +170,8 @@ export function MapsPage(props: { active: boolean }) {
 export function PagesPage(props: { active: boolean }) {
   const { shown } = useShown(props.active);
   const byVault = useSystems((s) => s.byVault);
-  const [picked, setPicked] = useState<{ vault: string; path: string } | null>(null);
+  const picked = useSystems((s) => s.page);
+  const setPicked = (p: { vault: string; path: string }) => useSystems.getState().openPage(p.vault, p.path);
   const [text, setText] = useState<{ title: string; text: string } | { error: string } | null>(null);
 
   useEffect(() => {

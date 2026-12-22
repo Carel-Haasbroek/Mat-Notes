@@ -16,6 +16,12 @@ export interface VaultSystems {
 interface SystemsState {
   byVault: Record<string, SystemsListing | null>;
   loading: boolean;
+  /** the map in the Map editor */
+  open: { vault: string; path: string } | null;
+  /** the page picked in Pages */
+  page: { vault: string; path: string } | null;
+  openMap(vault: string, path: string): void;
+  openPage(vault: string, path: string): void;
   refresh(): Promise<void>;
   /** makes a map in the vault; returns its path, or null after saying why not */
   createMap(vaultId: string, name: string): Promise<string | null>;
@@ -24,6 +30,18 @@ interface SystemsState {
 export const useSystems = create<SystemsState>((set, get) => ({
   byVault: {},
   loading: false,
+  open: null,
+  page: null,
+
+  openMap(vault, path) {
+    set({ open: { vault, path } });
+    useApp.getState().showSubTab('recap', 'editor');
+  },
+
+  openPage(vault, path) {
+    set({ page: { vault, path } });
+    useApp.getState().showSubTab('recap', 'pages');
+  },
 
   async refresh() {
     set({ loading: true });
