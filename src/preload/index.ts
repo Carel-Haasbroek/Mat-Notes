@@ -55,6 +55,15 @@ const api: MatNotesApi = {
     pick: () => call(C.importPick),
     check: (source, vaultId) => call(C.importCheck, source, vaultId),
     run: (source, vaultId) => call(C.importRun, source, vaultId)
+  },
+  systems: {
+    list: (vaultId) => call(C.systemsList, vaultId),
+    readMap: (vaultId, path) => call(C.systemsReadMap, vaultId, path),
+    writeMap: (vaultId, path, text, base) => call(C.systemsWriteMap, vaultId, path, text, base),
+    createMap: (vaultId, name) => call(C.systemsCreateMap, vaultId, name),
+    ensurePage: (vaultId, title) => call(C.systemsEnsurePage, vaultId, title),
+    readPage: (vaultId, path) => call(C.systemsReadPage, vaultId, path),
+    reveal: (vaultId) => call(C.systemsReveal, vaultId)
   }
 };
 

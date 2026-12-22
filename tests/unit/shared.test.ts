@@ -26,7 +26,7 @@ describe('the tool list', () => {
   });
 
   it('has Match review live and the others coming, for phase 1', () => {
-    expect(TOOLS.filter((t) => t.ready).map((t) => t.id)).toEqual(['review']);
+    expect(TOOLS.filter((t) => t.ready).map((t) => t.id)).toEqual(['review', 'recap']);
     expect(TOOLS.find((t) => t.id === 'review')!.tabs.map((t) => t.name)).toEqual(['Sessions', 'Review', 'Summary']);
   });
 });

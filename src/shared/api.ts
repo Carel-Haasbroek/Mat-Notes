@@ -189,6 +189,49 @@ export interface VideoApi {
   stat(path: string): Promise<VideoFile | null>;
 }
 
+/** A map or page in a vault's Systems folder, by its path inside that folder. */
+export interface SystemsFile {
+  path: string;
+  title: string;
+  /** when the file last changed, in ms */
+  modified: number;
+}
+
+export interface SystemsListing {
+  /** false until the first map or page is made */
+  exists: boolean;
+  writable: boolean;
+  maps: SystemsFile[];
+  pages: SystemsFile[];
+}
+
+export interface MapRead {
+  path: string;
+  title: string;
+  canvas: import('./canvas').Canvas;
+  /** parts of the file that couldn't be drawn and were left out */
+  problems: string[];
+  /** names this text; a save says which version it replaces */
+  version: string;
+}
+
+export type SaveResult = { ok: true; version: string } | { ok: false; reason: 'changed' | 'gone' | string };
+
+/** Maps (.canvas) and pages (.md) in a vault's Systems folder, which is an Obsidian vault. */
+export interface SystemsApi {
+  list(vaultId: string): Promise<SystemsListing | null>;
+  readMap(vaultId: string, path: string): Promise<MapRead | { error: string }>;
+  /** saves over the version read; refuses if the file changed meanwhile */
+  writeMap(vaultId: string, path: string, canvasText: string, baseVersion: string): Promise<SaveResult>;
+  /** a new empty map; never replaces one */
+  createMap(vaultId: string, name: string): Promise<{ ok: true; path: string } | { ok: false; reason: string }>;
+  /** the page with this title, made empty if the vault has none */
+  ensurePage(vaultId: string, title: string): Promise<{ ok: true; path: string; created: boolean } | { ok: false; reason: string }>;
+  readPage(vaultId: string, path: string): Promise<{ path: string; title: string; text: string; version: string } | { error: string }>;
+  /** opens the Systems folder in Explorer */
+  reveal(vaultId: string): Promise<boolean>;
+}
+
 export interface MatNotesApi {
   appInfo(): Promise<AppInfo>;
   /** the newest release on GitHub, or null if it could not be checked */
@@ -202,6 +245,7 @@ export interface MatNotesApi {
   video: VideoApi;
   files: FilesApi;
   importer: ImportApi;
+  systems: SystemsApi;
 }
 
 /** IPC channel names, kept in one place so main and preload cannot drift apart. */
@@ -244,7 +288,15 @@ export const Channels = {
   importSources: 'import:sources',
   importPick: 'import:pick',
   importCheck: 'import:check',
-  importRun: 'import:run'
+  importRun: 'import:run',
+
+  systemsList: 'systems:list',
+  systemsReadMap: 'systems:readMap',
+  systemsWriteMap: 'systems:writeMap',
+  systemsCreateMap: 'systems:createMap',
+  systemsEnsurePage: 'systems:ensurePage',
+  systemsReadPage: 'systems:readPage',
+  systemsReveal: 'systems:reveal'
 } as const;
 
 /** The folder inside a vault that holds sessions; Systems/ (phase 2) sits beside it. */

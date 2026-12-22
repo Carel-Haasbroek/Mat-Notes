@@ -1,0 +1,34 @@
+{
+	"nodes":[
+		{
+			"id":"cccccccccccccccc",
+			"type":"group",
+			"matnotesGroup":{"direction":"LR"},
+			"x":-60,
+			"y":-80,
+			"width":780,
+			"height":240,
+			"label":"Top side"
+		},
+		{
+			"id":"aaaaaaaaaaaaaaaa",
+			"type":"file",
+			"file":"Pages/Side control.md",
+			"shape":"diamond",
+			"matnotes":{"step":1,"note":"kept?"},
+			"x":0,
+			"y":0,
+			"width":250,
+			"height":80,
+			"color":"5",
+		},
+		{"id":"bbbbbbbbbbbbbbbb","type":"file","file":"Pages/Kimura.md","shape":"stadium","x":400,"y":100,"width":250,"height":80}
+	],
+	"edges":[
+		{"id":"eeeeeeeeeeeeeeee","style":"dotted","step":2,"fromNode":"aaaaaaaaaaaaaaaa","fromSide":"right","toNode":"bbbbbbbbbbbbbbbb","toSide":"left","label":"then"}
+	],
+	"matnotes":{
+		"version":1,
+		"steps":["aaaaaaaaaaaaaaaa","bbbbbbbbbbbbbbbb"]
+	}
+}
