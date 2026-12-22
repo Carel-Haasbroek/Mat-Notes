@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, shell } from 'electron';
 import { SESSIONS_DIR } from '@shared/api';
 import { registerIpc } from './ipc.ts';
+import { showSplash } from './splash.ts';
 import { createServer, rendererFiles, type MediaServer } from './storage/server.ts';
 import { Vaults } from './storage/vaults.ts';
 import { VaultStore } from './storage/vaultstore.ts';
@@ -27,6 +28,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let splash: BrowserWindow | null = null;
 let media: MediaServer | null = null;
 let port = 0;
 
@@ -48,7 +50,12 @@ function createWindow(): void {
     }
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show();
+    /* the splash goes once the app is on screen */
+    if (splash && !splash.isDestroyed()) splash.destroy();
+    splash = null;
+  });
 
   /* Links open in the user's browser, never inside the app window. */
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -78,6 +85,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(async () => {
+  splash = showSplash();
   /*
    * The vault list is this machine's, in userData. On a first run the first vault is a
    * folder in userData too, so there is always somewhere to save; shared folders are

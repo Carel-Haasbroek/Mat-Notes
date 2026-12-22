@@ -45,7 +45,14 @@ export async function launch(opts: LaunchOptions = {}): Promise<Running> {
       ...opts.env
     }
   });
-  const window = await app.firstWindow();
+  /* the splash opens first; the main window is the one served from the app's own
+     local address (or the dev server) */
+  let window: Page | undefined;
+  for (const until = Date.now() + 30_000; !window && Date.now() < until; ) {
+    window = app.windows().find((w) => /^http/.test(w.url()));
+    if (!window) await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!window) throw new Error('the main window never opened');
   await window.waitForLoadState('domcontentloaded');
   /* the shell has read the prefs and told the main process who is writing */
   await window.locator('[data-ready="true"]').waitFor();
