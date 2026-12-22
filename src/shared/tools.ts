@@ -43,7 +43,8 @@ export const TOOLS: readonly Tool[] = [
       { id: 'maps', name: 'Maps' },
       { id: 'editor', name: 'Map editor' },
       { id: 'study', name: 'Study' },
-      { id: 'pages', name: 'Pages' }
+      { id: 'pages', name: 'Pages' },
+      { id: 'graph', name: 'Graph' }
     ]
   },
   {

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EmbedInfo, SystemsFile } from '@shared/api';
 import { embedsIn, parseMarkdown, youTube } from '@shared/markdown';
-import { resolvePage } from '@shared/pages';
+import { resolvePage, titleOf } from '@shared/pages';
+import { fmt } from '@shared/sessions';
+import { openMoment, useReviewMentions } from './LinkedText';
 import { useApp } from '../state/app';
 import { useSystems } from '../state/systems';
 import { LockBanner, useEditLock } from '../hooks/useEditLock';
@@ -52,6 +54,7 @@ export function PageEditor(props: {
   const area = useRef<HTMLTextAreaElement>(null);
 
   const { lock, take } = useEditLock(props.vaultId, props.path, wantEdit && writable);
+  const mentions = useReviewMentions(titleOf(props.path));
   const editing = wantEdit && writable && lock.state === 'mine' && status !== 'conflict' && status !== 'gone';
 
   /* ---------- loading ---------- */
@@ -280,9 +283,24 @@ export function PageEditor(props: {
             </p>
           )}
 
-          {backlinks && (backlinks.pages.length > 0 || backlinks.maps.length > 0) && (
+          {((backlinks && (backlinks.pages.length > 0 || backlinks.maps.length > 0)) || (mentions && mentions.length > 0)) && (
             <section className={styles.backlinks} data-testid="page-backlinks">
-              {backlinks.maps.length > 0 && (
+              {mentions && mentions.length > 0 && (
+                <>
+                  <h4>In reviews</h4>
+                  <ul>
+                    {mentions.map((m, i) => (
+                      <li key={m.entry.key + i} className={styles.mention}>
+                        <a className={styles.wiki} onClick={() => void openMoment(m)} title="Open the session at this moment" data-testid="backlink-review">
+                          {m.session} · {fmt(m.time)}
+                        </a>
+                        <span className={styles.mentionText}>{m.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {backlinks && backlinks.maps.length > 0 && (
                 <>
                   <h4>On maps</h4>
                   <ul>
@@ -296,7 +314,7 @@ export function PageEditor(props: {
                   </ul>
                 </>
               )}
-              {backlinks.pages.length > 0 && (
+              {backlinks && backlinks.pages.length > 0 && (
                 <>
                   <h4>Linked from</h4>
                   <ul>

@@ -16,7 +16,7 @@ import * as path from 'node:path';
 
 import { pagesOnMap, parseCanvas, serializeCanvas, emptyCanvas } from '../shared/canvas.ts';
 import { MAPS_DIR, NEW_PAGE_TEXT, PAGES_DIR, cleanTitle, linksIn, mapPath, pagePath, resolvePage, sameTitle, titleOf, titleProblem } from '../shared/pages.ts';
-import type { SystemsFile, SystemsListing, MapRead, SaveResult } from '../shared/api.ts';
+import type { GraphData, SystemsFile, SystemsListing, MapRead, SaveResult } from '../shared/api.ts';
 import { writableDir } from './storage/vaults.ts';
 
 export const SYSTEMS_DIR = 'Systems';
@@ -294,6 +294,56 @@ export class Systems {
       }
     });
     return { pages, maps };
+  }
+
+  /**
+   * Every page and map and how they link, for the graph: page → page for each [[link]]
+   * (to a title with no page yet, a "missing" node), and map → each page on it.
+   */
+  graph(): GraphData {
+    const listing = this.list();
+    const all = listing.pages.map((p) => p.path);
+    const nodes: GraphData['nodes'] = listing.pages.map((p) => ({ id: p.path, title: p.title, kind: 'page' as const }));
+    const links: GraphData['links'] = [];
+    const missing = new Map<string, string>();
+    const seen = new Set<string>();
+    const add = (from: string, to: string) => {
+      const k = from + '\u0000' + to;
+      if (from === to || seen.has(k)) return;
+      seen.add(k);
+      links.push({ from, to });
+    };
+    for (const p of listing.pages) {
+      let text = '';
+      try {
+        text = fs.readFileSync(this.full(p.path), 'utf8');
+      } catch {
+        continue;
+      }
+      for (const t of linksIn(text)) {
+        if (/\.(png|jpe?g|gif|webp|svg|bmp|avif|mp4|webm|mov|m4v|mkv|mp3|wav|m4a|ogg|flac|pdf|canvas)$/i.test(t)) continue;
+        const to = resolvePage(t, all);
+        if (to) add(p.path, to);
+        else {
+          const key = 'missing:' + t.toLowerCase();
+          if (!missing.has(key)) missing.set(key, t);
+          add(p.path, key);
+        }
+      }
+    }
+    for (const [id, title] of missing) nodes.push({ id, title, kind: 'missing' });
+    for (const m of listing.maps) {
+      nodes.push({ id: m.path, title: m.title, kind: 'map' });
+      try {
+        for (const p of pagesOnMap(parseCanvas(fs.readFileSync(this.full(m.path), 'utf8')).canvas)) {
+          const to = resolvePage(p, all);
+          if (to) add(m.path, to);
+        }
+      } catch {
+        /* a map that can't be read links nothing */
+      }
+    }
+    return { nodes, links };
   }
 
   /** Copies a file into Attachments/ under a name not yet used; the original is only read. */

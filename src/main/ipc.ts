@@ -450,6 +450,15 @@ export function registerIpc(s: Services): void {
     }
   });
 
+  ipcMain.handle(C.systemsGraph, (_e, id: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { nodes: [], links: [] };
+    try {
+      return sys.graph();
+    } catch {
+      return { nodes: [], links: [] };
+    }
+  });
   ipcMain.handle(C.systemsCopyMap, (_e, fromId: unknown, rel: unknown, toId: unknown) => {
     const from = systemsOf(fromId);
     const to = systemsOf(toId);

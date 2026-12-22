@@ -71,6 +71,7 @@ const api: MatNotesApi = {
     resolve: (vaultId, name) => call(C.systemsResolve, vaultId, name),
     backlinks: (vaultId, path) => call(C.systemsBacklinks, vaultId, path),
     addAttachment: (vaultId) => call(C.systemsAddAttachment, vaultId),
+    graph: (vaultId) => call(C.systemsGraph, vaultId),
     copyMap: (fromVault, path, toVault) => call(C.systemsCopyMap, fromVault, path, toVault),
     exportPhone: (vaultId, path) => call(C.systemsExportPhone, vaultId, path),
     recapToolDir: () => call(C.recapDir),

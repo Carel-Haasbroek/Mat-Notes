@@ -25,7 +25,7 @@ import {
 import { ANGLES_PREFIX, MAIN, anglesRecord, drawnOn, fmtOffset, newAngleId, nextLabel, noteAngle, offsetFromMarks, parseAngles, round3, type Angle } from '@shared/angles';
 import { SUMMARY_PREFIX, safeFileName } from '@shared/backup';
 import { HOLD_MAX, HOLD_MIN, clampHold } from '@shared/prefs';
-import { entryName, fmt, parseYouTube, relTime, siblingKey } from '@shared/sessions';
+import { entryName, fmt, parseYouTube, relTime, siblingKey, vaultOfEntry } from '@shared/sessions';
 import { canvasSize, drawShape, paintNote, pointAt, shapesThumb } from '../review/draw';
 import { clipSource, createFileSource, createYouTubeSource, type Player } from '../review/player';
 import { createSynced, type SyncedPlayer } from '../review/synced';
@@ -33,6 +33,7 @@ import { AnglesPanel, AngleTiles, type TileInfo } from './AnglesPanel';
 import { useApp } from '../state/app';
 import { useSessions } from '../state/sessions';
 import { Confirm, Dialog } from './Dialog';
+import { LinkedText } from './LinkedText';
 import styles from './Review.module.css';
 
 const READ_ONLY = 'Read-only — this vault or folder cannot be written to';
@@ -158,6 +159,8 @@ export function ReviewPage(props: { active: boolean }) {
   toolRef.current = { tool, color, size };
 
   const key = current?.entry.key ?? '';
+  /* the vault this session's notes are in: [[Page]] links look there first */
+  const sessionVault = current ? vaultOfEntry(current.entry, useApp.getState().vaults[0]?.id ?? '') : '';
   const youtubeId = current?.entry.kind === 'youtube' ? (current.entry.videoId ?? '') : '';
   const segStart = current?.entry.segment?.start ?? 0;
   const segEnd = current?.entry.segment?.end ?? 0;
@@ -1278,7 +1281,7 @@ export function ReviewPage(props: { active: boolean }) {
                       ? panelThread.map((c) => (
                           <div key={c.id} className={styles.nvCmt}>
                             {authorOf(c) && <span className={styles.nvWho}>{authorOf(c)}</span>}
-                            {c.text}
+                            <LinkedText text={c.text} vaultId={sessionVault} />
                           </div>
                         ))
                       : 'Drawing only'}
@@ -1464,6 +1467,7 @@ export function ReviewPage(props: { active: boolean }) {
               writable={writable}
               userName={prefs.userName}
               legacy={legacy}
+              vaultId={sessionVault}
               onJump={() => jumpTo(n.time, n)}
               onView={() => setLightbox(n)}
               onDelete={() => removeNote(n)}
@@ -1570,6 +1574,7 @@ function NoteItem(props: {
   writable: boolean;
   userName: string;
   legacy: string;
+  vaultId: string;
   onJump: () => void;
   onView: () => void;
   onDelete: () => void;
@@ -1592,7 +1597,9 @@ function NoteItem(props: {
         {thread.map((c) => (
           <div key={c.id} className={styles.cmt} data-testid="comment">
             {authorOf(c) && <span className={styles.cmtAuthor}>{authorOf(c)}</span>}
-            <span className={styles.cmtText}>{c.text}</span>
+            <span className={styles.cmtText}>
+              <LinkedText text={c.text} vaultId={props.vaultId} />
+            </span>
             <button
               type="button"
               className={styles.cmtDel}

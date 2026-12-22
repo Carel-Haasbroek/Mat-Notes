@@ -1,0 +1,157 @@
+.graphPage {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 18px;
+  box-sizing: border-box;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filter {
+  width: 200px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+}
+
+.grow {
+  flex: 1;
+}
+
+.dim {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.none {
+  padding: 28px;
+  color: var(--text-dim);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 34%);
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+
+.canvas {
+  position: relative;
+  min-height: 300px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg, #15121f);
+  overflow: hidden;
+}
+
+.canvas > p {
+  padding: 18px;
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.svg:active {
+  cursor: grabbing;
+}
+
+.link {
+  stroke: var(--text-dim, #9a93b5);
+  stroke-opacity: 0.55;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.linkFaded {
+  stroke: var(--text-dim, #9a93b5);
+  stroke-opacity: 0.1;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.node {
+  cursor: pointer;
+}
+
+.node circle,
+.node rect {
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.page circle {
+  fill: var(--accent-2, #53dfdd);
+  stroke: var(--bg, #15121f);
+}
+
+.map rect {
+  fill: var(--accent, #e86aa6);
+  stroke: var(--bg, #15121f);
+}
+
+.missing circle {
+  fill: var(--bg, #15121f);
+  stroke: var(--text-dim, #9a93b5);
+  stroke-dasharray: 3 3;
+}
+
+.node text {
+  fill: var(--text);
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--bg, #15121f);
+  stroke-width: 3px;
+}
+
+.faded {
+  opacity: 0.18;
+}
+
+.picked circle,
+.picked rect {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+.match circle,
+.match rect {
+  stroke: #e0de71;
+  stroke-width: 3;
+}
+
+.side {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.mapCard h3 {
+  margin: 0 0 6px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
