@@ -11,6 +11,7 @@ import * as https from 'node:https';
 import * as path from 'node:path';
 import { app, dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions } from 'electron';
 import { stamp, safeFileName } from '@shared/backup';
+import { checkImport, openReadOnly, overlaps, runImport, videoNotesPrefs, videoNotesVaults } from './importer.ts';
 import { VIDEO, ZIP_LIMIT, ZIP_MAX_FILES, listFiles, readZip, writeZip } from './zip.ts';
 import {
   Channels as C,
@@ -74,6 +75,13 @@ async function saveTo(win: BrowserWindow | null, options: SaveDialogOptions): Pr
   if (testPicks) return testPicks.shift() ?? null;
   const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
   return r.canceled || !r.filePath ? null : r.filePath;
+}
+
+/* Video Notes' data folder; a source build can be pointed at a test one */
+function videoNotesDir(): string {
+  const test = process.env.MAT_NOTES_VIDEO_NOTES_DIR;
+  if (test && !app.isPackaged) return test;
+  return path.join(app.getPath('appData'), 'video-notes');
 }
 
 /* the largest backup file Import backup will read */
@@ -211,6 +219,50 @@ export function registerIpc(s: Services): void {
       return { ok: true, path: target, files: r.files, bytes: r.bytes };
     } catch (err) {
       return { ok: false, reason: 'The backup could not be made: ' + String((err as Error).message || err) };
+    }
+  });
+
+  /* ---------- import from Video Notes ---------- */
+  ipcMain.handle(C.importSources, () => ({
+    vaults: videoNotesVaults(videoNotesDir()),
+    prefs: videoNotesPrefs(videoNotesDir())
+  }));
+
+  ipcMain.handle(C.importPick, () =>
+    pick(s.window(), { title: 'Choose a Video Notes vault folder', properties: ['openDirectory'] })
+  );
+
+  /* both ends, checked: the source must be a folder, the target a writable vault, and
+     neither inside the other */
+  const importEnds = (source: unknown, vaultId: unknown) => {
+    const src = str(source);
+    const v = s.vaults.byId(str(vaultId));
+    if (!v || !s.vaults.available(v)) return { reason: 'That Mat Notes vault is not available.' };
+    if (!s.vaults.writable(v)) return { reason: '“' + v.name + '” is read-only, so nothing can be imported into it.' };
+    if (!src || !fs.existsSync(src) || !fs.statSync(src).isDirectory()) return { reason: 'That Video Notes folder could not be found.' };
+    if (overlaps(src, v.path)) return { reason: 'The Video Notes folder and the Mat Notes vault overlap. Choose folders that are apart.' };
+    const target = s.store.storeFor(v.id);
+    if (!target) return { reason: 'That Mat Notes vault could not be opened.' };
+    return { source: openReadOnly(src), target };
+  };
+
+  ipcMain.handle(C.importCheck, (_e, source: unknown, vaultId: unknown) => {
+    try {
+      const ends = importEnds(source, vaultId);
+      if ('reason' in ends) return { ok: false, reason: ends.reason };
+      return { ok: true, ...checkImport(ends.source, ends.target) };
+    } catch (err) {
+      return { ok: false, reason: String((err as Error).message || err) };
+    }
+  });
+
+  ipcMain.handle(C.importRun, (_e, source: unknown, vaultId: unknown) => {
+    try {
+      const ends = importEnds(source, vaultId);
+      if ('reason' in ends) return { ok: false, reason: ends.reason };
+      return runImport(ends.source, ends.target);
+    } catch (err) {
+      return { ok: false, reason: 'The import stopped: ' + String((err as Error).message || err) };
     }
   });
 

@@ -275,6 +275,9 @@ export function SessionsPage() {
         <button type="button" onClick={() => setAsk({ kind: 'new-folder', vaultId: defaultVault, prefix: '' })} data-testid="new-folder">
           New folder
         </button>
+        <button type="button" onClick={() => useApp.getState().setImportOpen(true)} title="Copy sessions across from Video Notes" data-testid="open-import">
+          Import from Video Notes…
+        </button>
         <input
           type="text"
           className={styles.filter}
