@@ -1,12 +1,15 @@
 # Mat Notes
 
 A BJJ study app for coaches and students: match review with drawings, comment threads
-and synced camera angles on video, and (coming) system maps whose nodes are
-Obsidian-compatible pages.
+and synced camera angles on video, and system maps whose boxes are Obsidian-compatible
+pages.
 
 It replaces two earlier apps, Video Notes and BJJ Recap Tool. Version 0.1.0 does
 everything Video Notes' match review does, plus synced camera angles, a whole-vault zip
 backup, and an import that copies Video Notes sessions across without changing them.
+Version 0.2.0 adds the map editor (JSON Canvas files in the vault's `Systems` folder,
+which Obsidian opens too), an edit lock so coaches don't write over each other, and an
+import from the Recap Tool.
 What is in each release is in [`release-notes/`](release-notes/).
 
 ## Running from source
