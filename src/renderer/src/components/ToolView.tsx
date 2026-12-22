@@ -1,6 +1,7 @@
 import { toolById, type ToolId } from '@shared/tools';
 import { useApp } from '../state/app';
 import { MapEditorPage } from './MapEditor';
+import { StudyPage } from './StudyView';
 import { MapsPage, PagesPage } from './RecapLists';
 import { ReviewPage } from './ReviewPage';
 import { SessionsPage } from './SessionsPage';
@@ -17,6 +18,7 @@ const PAGES: Record<string, (active: boolean) => React.ReactNode> = {
   'review/summary': () => <SummaryPage />,
   'recap/maps': (active) => <MapsPage active={active} />,
   'recap/editor': () => <MapEditorPage />,
+  'recap/study': () => <StudyPage />,
   'recap/pages': (active) => <PagesPage active={active} />
 };
 
@@ -49,7 +51,7 @@ export function ToolView(props: { tool: ToolId; active: boolean }) {
         const shown = t.id === active.id;
         if (!page && !shown) return null;
         return (
-          <section key={t.id} className={`${styles.page} ${t.id === 'review' || t.id === 'editor' ? styles.fullPage : ''}`} hidden={!shown} data-testid={`page-${tool.id}-${t.id}`}>
+          <section key={t.id} className={`${styles.page} ${t.id === 'review' || t.id === 'editor' || t.id === 'study' ? styles.fullPage : ''}`} hidden={!shown} data-testid={`page-${tool.id}-${t.id}`}>
             {page ? (
               page(shown && props.active)
             ) : (

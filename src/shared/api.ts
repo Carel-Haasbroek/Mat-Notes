@@ -250,6 +250,10 @@ export interface SystemsApi {
   backlinks(vaultId: string, path: string): Promise<{ pages: SystemsFile[]; maps: SystemsFile[] }>;
   /** asks for a picture or clip and copies it into Attachments; gives the name to embed */
   addAttachment(vaultId: string): Promise<{ name: string } | { error: string } | null>;
+  /** a student's own copy of a map, into a vault they can write to */
+  copyMap(fromVault: string, path: string, toVault: string): Promise<{ path: string; pagesCopied: number; pagesKept: number; pictures: number } | { error: string }>;
+  /** the map and its pages as one HTML file for a phone; asks where to save it */
+  exportPhone(vaultId: string, path: string): Promise<{ file: string; pages: number; pictures: number; leftOut: string[] } | { error: string } | null>;
   /** the old Recap Tool's data folder, if it is where that app keeps it */
   recapToolDir(): Promise<string | null>;
   /** asks for a Recap Tool folder; null if cancelled */
@@ -361,6 +365,8 @@ export const Channels = {
   systemsResolve: 'systems:resolve',
   systemsBacklinks: 'systems:backlinks',
   systemsAddAttachment: 'systems:addAttachment',
+  systemsCopyMap: 'systems:copyMap',
+  systemsExportPhone: 'systems:exportPhone',
   recapDir: 'recap:dir',
   recapPick: 'recap:pick',
   recapList: 'recap:list',

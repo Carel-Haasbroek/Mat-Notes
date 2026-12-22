@@ -18,7 +18,7 @@ import {
   type NodeProps
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { LINE_STYLES, PRESET_COLORS, SHAPES, colorValue, lineOf, serializeCanvas, shapeOf, type Canvas, type CanvasNode, type ShapeId, type Side } from '@shared/canvas';
+import { LINE_STYLES, PRESET_COLORS, SHAPES, colorValue, lineOf, serializeCanvas, shapeOf, shapePath, type Canvas, type CanvasNode, type ShapeId, type Side } from '@shared/canvas';
 import { resolvePage, titleOf } from '@shared/pages';
 import { useApp } from '../state/app';
 import { useSystems } from '../state/systems';
@@ -39,6 +39,7 @@ import {
 import { followGroup, groupAround, tidy, type Direction } from '@shared/mapGroups';
 import { AskText } from './Dialog';
 import { LockBanner, useEditLock } from '../hooks/useEditLock';
+import { editSteps, stepsOf, withSteps } from '@shared/steps';
 import styles from './MapEditor.module.css';
 
 /*
@@ -49,8 +50,8 @@ import styles from './MapEditor.module.css';
  */
 
 type Resized = (id: string, box: { x: number; y: number; width: number; height: number }) => void;
-type NodeData = { node: CanvasNode; title: string; missing: boolean; editable: boolean; onResized: Resized };
-type FlowNode = Node<NodeData>;
+export type NodeData = { node: CanvasNode; title: string; missing: boolean; editable: boolean; onResized: Resized; step?: number };
+export type FlowNode = Node<NodeData>;
 
 const SIDES: { side: Side; pos: Position }[] = [
   { side: 'top', pos: Position.Top },
@@ -67,31 +68,6 @@ function Handles() {
       ))}
     </>
   );
-}
-
-/* a box's outline as an SVG path, so every shape takes the same colour and border */
-function shapePath(shape: ShapeId, w: number, h: number): string {
-  const b = 2;
-  const W = w - b;
-  const H = h - b;
-  const r = (rad: number) =>
-    `M${b + rad},${b} H${W - rad} Q${W},${b} ${W},${b + rad} V${H - rad} Q${W},${H} ${W - rad},${H} H${b + rad} Q${b},${H} ${b},${H - rad} V${b + rad} Q${b},${b} ${b + rad},${b} Z`;
-  switch (shape) {
-    case 'rect':
-      return r(2);
-    case 'stadium':
-      return r(Math.min(W, H) / 2 - 1);
-    case 'circle':
-      return `M${w / 2},${b} A${(W - b) / 2},${(H - b) / 2} 0 1 1 ${w / 2 - 0.01},${b} Z`;
-    case 'diamond':
-      return `M${w / 2},${b} L${W},${h / 2} L${w / 2},${H} L${b},${h / 2} Z`;
-    case 'hexagon': {
-      const k = Math.min(H / 2, W / 4);
-      return `M${b + k},${b} H${W - k} L${W},${h / 2} L${W - k},${H} H${b + k} L${b},${h / 2} Z`;
-    }
-    default:
-      return r(Math.min(10, H / 3));
-  }
 }
 
 function Box(props: NodeProps<FlowNode> & { kind: string; children: React.ReactNode }) {
@@ -121,6 +97,11 @@ function Box(props: NodeProps<FlowNode> & { kind: string; children: React.ReactN
         <path d={shapePath(shape, node.width, node.height)} />
       </svg>
       <Handles />
+      {props.data.step !== undefined && (
+        <span className={styles.stepBadge} data-testid="map-step-badge">
+          {props.data.step}
+        </span>
+      )}
       <div className={styles.content}>{props.children}</div>
     </div>
   );
@@ -171,9 +152,10 @@ function GroupNode(p: NodeProps<FlowNode>) {
   );
 }
 
-const NODE_TYPES = { page: PageNode, text: TextNode, link: LinkNode, group: GroupNode };
+export const NODE_TYPES = { page: PageNode, text: TextNode, link: LinkNode, group: GroupNode };
 
-function toFlowNodes(c: Canvas, pages: string[], editable: boolean, selected: Set<string>, onResized: Resized): FlowNode[] {
+export function toFlowNodes(c: Canvas, pages: string[], editable: boolean, selected: Set<string>, onResized: Resized): FlowNode[] {
+  const steps = stepsOf(c);
   return c.nodes.map((n, i) => {
     const kind = n.type === 'file' ? 'page' : n.type;
     const file = n.file ?? '';
@@ -189,12 +171,12 @@ function toFlowNodes(c: Canvas, pages: string[], editable: boolean, selected: Se
       selected: selected.has(n.id),
       draggable: editable,
       connectable: editable && n.type !== 'group',
-      data: { node: n, title: n.type === 'file' ? titleOf(file) : '', missing, editable, onResized }
+      data: { node: n, title: n.type === 'file' ? titleOf(file) : '', missing, editable, onResized, step: steps.includes(n.id) ? steps.indexOf(n.id) + 1 : undefined }
     };
   });
 }
 
-function toFlowEdges(c: Canvas, selected: Set<string>): Edge[] {
+export function toFlowEdges(c: Canvas, selected: Set<string>): Edge[] {
   const byId = new Map(c.nodes.map((n) => [n.id, n]));
   return c.edges.map((e) => {
     const a = byId.get(e.fromNode)!;
@@ -424,6 +406,9 @@ function Editor(props: { vaultId: string; path: string }) {
           {listing && !listing.writable ? 'Read-only' : lock.state === 'theirs' ? 'Viewing' : status_}
         </span>
         <span className={styles.grow} />
+        <button type="button" onClick={() => useSystems.getState().openStudy(props.vaultId, props.path)} title="Study this map: tap a box to read its page" data-testid="map-study">
+          Study
+        </button>
         <button type="button" onClick={() => void flow.fitView({ padding: 0.2, maxZoom: 1.2, duration: 200 })} title="Show the whole map" data-testid="map-fit">
           Fit
         </button>
@@ -813,6 +798,7 @@ function Inspector(props: {
           Group
         </button>
       )}
+      {boxes.length === 1 && groups.length === 0 && edges.length === 0 && <StepControls canvas={c} id={boxes[0]!.id} onChange={props.onChange} />}
       {groups.length === 1 && (
         <button type="button" onClick={() => props.onGroupLabel(groups[0]!.id, groups[0]!.label ?? '')} data-testid="map-group-rename">
           Rename group
@@ -827,6 +813,35 @@ function Inspector(props: {
         >
           Ungroup
         </button>
+      )}
+    </div>
+  );
+}
+
+/* where a box comes in the step-through Study mode plays, set by the coach */
+function StepControls(props: { canvas: Canvas; id: string; onChange: (c: Canvas) => void }) {
+  const steps = stepsOf(props.canvas);
+  const at = steps.indexOf(props.id);
+  const set = (how: 'add' | 'remove' | 'earlier' | 'later') => props.onChange(withSteps(props.canvas, editSteps(steps, props.id, how)));
+  return (
+    <div className={styles.field} data-testid="map-steps">
+      <span className={styles.fieldName}>{at < 0 ? 'Step-through' : 'Step ' + (at + 1) + ' of ' + steps.length}</span>
+      {at < 0 ? (
+        <button type="button" onClick={() => set('add')} title="Study mode can step through boxes in the order you add them" data-testid="map-step-add">
+          Add as step {steps.length + 1}
+        </button>
+      ) : (
+        <span className={styles.stepButtons}>
+          <button type="button" disabled={at === 0} onClick={() => set('earlier')} title="One step earlier" data-testid="map-step-earlier">
+            ↑
+          </button>
+          <button type="button" disabled={at === steps.length - 1} onClick={() => set('later')} title="One step later" data-testid="map-step-later">
+            ↓
+          </button>
+          <button type="button" onClick={() => set('remove')} data-testid="map-step-remove">
+            Remove step
+          </button>
+        </span>
       )}
     </div>
   );

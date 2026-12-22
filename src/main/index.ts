@@ -21,6 +21,9 @@ if (process.env.MAT_NOTES_USER_DATA) {
   app.setPath('userData', process.env.MAT_NOTES_USER_DATA);
 }
 
+/* a shipped app never takes test-only folder markings */
+if (app.isPackaged) delete process.env.MAT_NOTES_TEST_READONLY;
+
 /* One window per machine: a second launch brings the first one forward instead of
    opening another copy that could write the same files. */
 if (!app.requestSingleInstanceLock()) {

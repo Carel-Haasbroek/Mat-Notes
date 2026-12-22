@@ -16,6 +16,8 @@ import { randomUUID } from 'node:crypto';
 import { Systems } from './systems.ts';
 import { importRecap, listRecaps } from './recapImport.ts';
 import { embedKind } from '@shared/markdown';
+import { copyMapTo } from './studyCopy.ts';
+import { writePhoneExport } from './phoneExport.ts';
 
 /* this run of the app, for telling its own edit locks from others' */
 const SESSION = randomUUID();
@@ -443,6 +445,36 @@ export function registerIpc(s: Services): void {
     }
     try {
       return { name: sys.addAttachment(file) };
+    } catch (err) {
+      return { error: failed(err) };
+    }
+  });
+
+  ipcMain.handle(C.systemsCopyMap, (_e, fromId: unknown, rel: unknown, toId: unknown) => {
+    const from = systemsOf(fromId);
+    const to = systemsOf(toId);
+    const fromVault = s.vaults.byId(str(fromId));
+    if (!from || !to || !fromVault) return { error: 'One of those vaults isn’t there.' };
+    if (!to.writable()) return { error: 'That vault is read-only for you, so the copy can’t go there.' };
+    try {
+      return copyMapTo(from, str(rel), to, { vault: fromVault.id, vaultName: fromVault.name });
+    } catch (err) {
+      return { error: failed(err) };
+    }
+  });
+  ipcMain.handle(C.systemsExportPhone, async (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { error: 'That vault’s folder isn’t there.' };
+    const name = path.basename(str(rel)).replace(/\.canvas$/i, '');
+    const file = await saveTo(s.window(), {
+      title: 'Save the map for a phone',
+      defaultPath: path.join(app.getPath('documents'), name + '.html'),
+      filters: [{ name: 'Web page', extensions: ['html'] }]
+    });
+    if (!file) return null;
+    try {
+      const r = writePhoneExport(sys, str(rel), file);
+      return { file, pages: r.pages, pictures: r.pictures, leftOut: r.leftOut };
     } catch (err) {
       return { error: failed(err) };
     }

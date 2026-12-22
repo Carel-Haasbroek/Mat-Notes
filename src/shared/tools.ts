@@ -42,6 +42,7 @@ export const TOOLS: readonly Tool[] = [
     tabs: [
       { id: 'maps', name: 'Maps' },
       { id: 'editor', name: 'Map editor' },
+      { id: 'study', name: 'Study' },
       { id: 'pages', name: 'Pages' }
     ]
   },
