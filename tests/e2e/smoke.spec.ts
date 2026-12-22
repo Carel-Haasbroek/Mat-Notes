@@ -11,9 +11,10 @@ test.afterEach(async () => {
   await run.close();
 });
 
-test('opens one window titled Mat Notes', async () => {
+test('opens one window titled Mat Notes, and the splash goes once it is up', async () => {
   await expect(run.window).toHaveTitle('Mat Notes');
-  expect(run.app.windows()).toHaveLength(1);
+  await expect.poll(() => run.app.windows().length).toBe(1);
+  expect(await run.window.evaluate('document.visibilityState')).toBe('visible');
 });
 
 test('shows the version from the main process', async () => {

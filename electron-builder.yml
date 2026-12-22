@@ -25,6 +25,9 @@ nsis:
   artifactName: Mat Notes Setup ${version}.exe
 portable:
   artifactName: MatNotes-${version}-portable.exe
+  # shown while the portable unpacks itself, before the app can draw anything;
+  # drawn by scripts/make-splash.ps1
+  splashImage: build/splash.bmp
 publish:
   provider: github
   owner: Carel-Haasbroek
