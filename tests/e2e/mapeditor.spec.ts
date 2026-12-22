@@ -124,3 +124,89 @@ test('builds a map: techniques, connectors, labels, moves, undo, delete, and a c
     await run.close();
   }
 });
+
+test('colours, shapes, groups that carry their contents, and Tidy', async () => {
+  const run = await launch();
+  const w = run.window;
+  const systems = join(run.userData, 'Notes', 'Systems');
+  const file = join(systems, 'Maps', 'Guard.canvas');
+  const onDisk = () => JSON.parse(readFileSync(file, 'utf8'));
+  try {
+    /* a map made outside, with three techniques in a row and two connectors */
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(join(systems, 'Maps'), { recursive: true });
+    const n = (id: string, x: number, y: number) => ({ id, type: 'file', file: 'Pages/' + id + '.md', x, y, width: 200, height: 60 });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        nodes: [n('Closed guard', 0, 0), n('Armbar', 40, 30), n('Triangle', 80, 60)],
+        edges: [
+          { id: 'e1', fromNode: 'Closed guard', toNode: 'Armbar' },
+          { id: 'e2', fromNode: 'Armbar', toNode: 'Triangle' }
+        ]
+      })
+    );
+    await w.getByTestId('tool-recap').click();
+    await w.getByTestId('map-row').click();
+    await w.getByTestId('open-map').click();
+    await expect(w.getByTestId('map-node')).toHaveCount(3);
+
+    /* Tidy: top to bottom, nothing overlapping */
+    await w.getByTestId('map-tidy').click();
+    await expect(w.getByTestId('map-status')).toHaveText('Saved');
+    let doc = onDisk();
+    const y = (id: string) => doc.nodes.find((m: { id: string }) => m.id === id).y;
+    expect(y('Closed guard')).toBeLessThan(y('Armbar'));
+    expect(y('Armbar')).toBeLessThan(y('Triangle'));
+    expect(doc.matnotes).toEqual({ tidy: 'TB' });
+    /* and left to right */
+    await w.getByTestId('map-tidy-dir').click();
+    await expect.poll(() => onDisk().matnotes.tidy).toBe('LR');
+    doc = onDisk();
+    const x = (id: string) => doc.nodes.find((m: { id: string }) => m.id === id).x;
+    expect(x('Closed guard')).toBeLessThan(x('Armbar'));
+
+    /* colour and shape for one technique */
+    const armbar = w.locator('[data-testid="map-node"][data-node-id="Armbar"]');
+    await armbar.click();
+    await expect(w.getByTestId('map-inspector')).toBeVisible();
+    await w.locator('[data-testid="map-colour"][data-colour="4"]').click();
+    await w.getByTestId('map-shape').selectOption('diamond');
+    await expect.poll(() => onDisk().nodes.find((m: { id: string }) => m.id === 'Armbar')).toMatchObject({ color: '4', shape: 'diamond' });
+    await expect(armbar).toHaveAttribute('data-shape', 'diamond');
+
+    /* group the last two, then drag the group: both come along */
+    await w.locator('[data-testid="map-node"][data-node-id="Triangle"]').click({ modifiers: ['Shift'] });
+    await w.getByTestId('map-group').click();
+    await w.getByTestId('map-ask').locator('input').fill('Attacks');
+    await w.getByTestId('map-ask').getByRole('button', { name: 'Save' }).click();
+    await expect(w.getByTestId('map-group-box')).toHaveCount(1);
+    await expect.poll(() => onDisk().nodes[0]).toMatchObject({ type: 'group', label: 'Attacks' });
+    const before = onDisk();
+    const gb = (await w.locator('.react-flow__node-group').boundingBox())!;
+    await w.mouse.move(gb.x + 8, gb.y + gb.height - 8);
+    await w.mouse.down();
+    await w.mouse.move(gb.x + 8, gb.y + gb.height + 140, { steps: 8 });
+    await w.mouse.up();
+    await expect(w.getByTestId('map-status')).toHaveText('Saved');
+    const after = onDisk();
+    const dy = (id: string) => after.nodes.find((m: { id: string }) => m.id === id).y - before.nodes.find((m: { id: string }) => m.id === id).y;
+    const gid = before.nodes[0].id;
+    expect(dy(gid)).toBeGreaterThan(60);
+    expect(dy('Armbar')).toBe(dy(gid));
+    expect(dy('Triangle')).toBe(dy(gid));
+    expect(dy('Closed guard')).toBe(0);
+    await shot(w, 'map-groups');
+
+    /* ungroup: the frame goes, the techniques stay */
+    await w.locator('.react-flow__node-group').click({ position: { x: 8, y: 8 } });
+    await w.getByTestId('map-ungroup').click();
+    await expect.poll(() => onDisk().nodes.length).toBe(3);
+    expect(onDisk().nodes.every((m: { type: string }) => m.type === 'file')).toBe(true);
+  } catch (e) {
+    await shot(w, 'map-groups-failed');
+    throw e;
+  } finally {
+    await run.close();
+  }
+});
