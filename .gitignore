@@ -1,0 +1,9 @@
+node_modules/
+out/
+dist/
+build/tools/
+coverage/
+test-results/
+playwright-report/
+*.log
+.claude/
