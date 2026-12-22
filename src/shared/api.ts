@@ -241,6 +241,15 @@ export interface SystemsApi {
   /** `who` is the name other coaches see while it's held */
   lock(vaultId: string, path: string, force: boolean, who: string): Promise<LockAnswer>;
   unlock(vaultId: string, path: string): Promise<boolean>;
+  /** saves a page over the version it was read as */
+  writePage(vaultId: string, path: string, text: string, baseVersion: string): Promise<SaveResult>;
+  /** what each ![[embed]] in a page is: a file to show, a page's text, or not found */
+  embeds(vaultId: string, names: string[]): Promise<Record<string, EmbedInfo>>;
+  /** the file a [[link]] names, if there is one: a page, or another file */
+  resolve(vaultId: string, name: string): Promise<string | null>;
+  backlinks(vaultId: string, path: string): Promise<{ pages: SystemsFile[]; maps: SystemsFile[] }>;
+  /** asks for a picture or clip and copies it into Attachments; gives the name to embed */
+  addAttachment(vaultId: string): Promise<{ name: string } | { error: string } | null>;
   /** the old Recap Tool's data folder, if it is where that app keeps it */
   recapToolDir(): Promise<string | null>;
   /** asks for a Recap Tool folder; null if cancelled */
@@ -248,6 +257,16 @@ export interface SystemsApi {
   listRecaps(dir: string): Promise<RecapFound[]>;
   /** makes a map from each recap folder; the Recap Tool's files are only read */
   importRecaps(vaultId: string, folders: string[]): Promise<RecapImportResult[] | { error: string }>;
+}
+
+export interface EmbedInfo {
+  kind: 'image' | 'video' | 'audio' | 'pdf' | 'page' | 'other' | 'missing';
+  /** the file inside Systems */
+  path?: string;
+  /** where the window can load it from */
+  url?: string;
+  /** for a page: its text */
+  text?: string;
 }
 
 export interface RecapFound {
@@ -337,6 +356,11 @@ export const Channels = {
   systemsReveal: 'systems:reveal',
   systemsLock: 'systems:lock',
   systemsUnlock: 'systems:unlock',
+  systemsWritePage: 'systems:writePage',
+  systemsEmbeds: 'systems:embeds',
+  systemsResolve: 'systems:resolve',
+  systemsBacklinks: 'systems:backlinks',
+  systemsAddAttachment: 'systems:addAttachment',
   recapDir: 'recap:dir',
   recapPick: 'recap:pick',
   recapList: 'recap:list',

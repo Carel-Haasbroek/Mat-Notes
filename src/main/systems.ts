@@ -14,8 +14,8 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { parseCanvas, serializeCanvas, emptyCanvas } from '../shared/canvas.ts';
-import { MAPS_DIR, NEW_PAGE_TEXT, PAGES_DIR, cleanTitle, mapPath, pagePath, resolvePage, sameTitle, titleOf, titleProblem } from '../shared/pages.ts';
+import { pagesOnMap, parseCanvas, serializeCanvas, emptyCanvas } from '../shared/canvas.ts';
+import { MAPS_DIR, NEW_PAGE_TEXT, PAGES_DIR, cleanTitle, linksIn, mapPath, pagePath, resolvePage, sameTitle, titleOf, titleProblem } from '../shared/pages.ts';
 import type { SystemsFile, SystemsListing, MapRead, SaveResult } from '../shared/api.ts';
 import { writableDir } from './storage/vaults.ts';
 
@@ -215,6 +215,99 @@ export class Systems {
     if (!/\.md$/i.test(rel)) throw new Error('not a page: ' + rel);
     const text = fs.readFileSync(this.full(rel), 'utf8');
     return { path: rel, title: titleOf(rel), text, version: versionOf(text) };
+  }
+
+  /** Saves a page, only over the version it was read as, and only while this session holds its lock. */
+  writePage(rel: string, text: string, baseVersion: string, session?: string): SaveResult {
+    if (!/\.md$/i.test(rel)) throw new Error('not a page: ' + rel);
+    const file = this.full(rel);
+    if (session) {
+      const held = this.lockHolder(rel);
+      if (held && held.session !== session) return { ok: false, reason: 'locked' };
+    }
+    let current: string;
+    try {
+      current = fs.readFileSync(file, 'utf8');
+    } catch {
+      return { ok: false, reason: 'gone' };
+    }
+    if (versionOf(current) !== baseVersion) return { ok: false, reason: 'changed' };
+    writeAtomic(file, text);
+    return { ok: true, version: versionOf(text) };
+  }
+
+  /** Every file in the folder (not dot-files), as paths with forward slashes. */
+  allFiles(): string[] {
+    const out: string[] = [];
+    const walk = (dir: string, rel: string) => {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (e.name.startsWith('.') || /\.part$/i.test(e.name)) continue;
+        const r = rel ? rel + '/' + e.name : e.name;
+        if (e.isDirectory()) walk(path.join(dir, e.name), r);
+        else out.push(r);
+      }
+    };
+    walk(this.root, '');
+    return out;
+  }
+
+  /**
+   * The file an embed or link names, as Obsidian finds it: a path if it gives one, else
+   * the file of that name anywhere, nearest the top first. A name without an extension
+   * means a page.
+   */
+  resolveFile(name: string, files = this.allFiles()): string | null {
+    const target = name.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!target) return null;
+    const wanted = /\.[A-Za-z0-9]{1,5}$/.test(target) ? target : target + '.md';
+    const lower = wanted.toLowerCase();
+    if (wanted.includes('/')) return files.find((f) => f.toLowerCase() === lower) ?? null;
+    const hits = files.filter((f) => f.slice(f.lastIndexOf('/') + 1).toLowerCase() === lower);
+    hits.sort((a, b) => a.split('/').length - b.split('/').length || a.length - b.length);
+    return hits[0] ?? null;
+  }
+
+  /** The pages that link to a page, and the maps it is on. */
+  backlinks(rel: string): { pages: SystemsFile[]; maps: SystemsFile[] } {
+    const listing = this.list();
+    const all = listing.pages.map((p) => p.path);
+    const pages = listing.pages.filter((p) => {
+      if (p.path === rel) return false;
+      try {
+        const text = fs.readFileSync(this.full(p.path), 'utf8');
+        return linksIn(text).some((t) => resolvePage(t, all) === rel);
+      } catch {
+        return false;
+      }
+    });
+    const maps = listing.maps.filter((m) => {
+      try {
+        return pagesOnMap(parseCanvas(fs.readFileSync(this.full(m.path), 'utf8')).canvas).includes(rel);
+      } catch {
+        return false;
+      }
+    });
+    return { pages, maps };
+  }
+
+  /** Copies a file into Attachments/ under a name not yet used; the original is only read. */
+  addAttachment(source: string): string {
+    const dir = path.join(this.root, 'Attachments');
+    fs.mkdirSync(dir, { recursive: true });
+    const ext = path.extname(source);
+    const stem = path.basename(source, ext).replace(/[\\/:*?"<>|#^[\]]/g, ' ').trim() || 'picture';
+    let name = stem + ext.toLowerCase();
+    /* a name used anywhere in the folder would make ![[name]] ambiguous */
+    const taken = new Set(this.allFiles().map((f) => f.slice(f.lastIndexOf('/') + 1).toLowerCase()));
+    for (let i = 2; taken.has(name.toLowerCase()) || fs.existsSync(path.join(dir, name)); i++) name = stem + ' ' + i + ext.toLowerCase();
+    fs.copyFileSync(source, path.join(dir, name), fs.constants.COPYFILE_EXCL);
+    return name;
   }
 }
 

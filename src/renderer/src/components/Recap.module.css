@@ -158,3 +158,40 @@
   padding: 5px 0;
   font-size: 0.85rem;
 }
+
+.pagesLayout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
+  min-height: 100%;
+}
+
+.pageCol {
+  min-width: 0;
+}
+
+.filter {
+  flex: 1;
+  min-width: 0;
+}
+
+.pageRow {
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pageRow:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pageRow.selected {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.05);
+}

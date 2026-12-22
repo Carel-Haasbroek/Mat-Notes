@@ -60,7 +60,7 @@ test('makes a map as a .canvas file, and lists maps and pages made outside the a
     await w.getByTestId('subtab-pages').click();
     await expect(w.getByTestId('page-row')).toHaveCount(1);
     await w.getByTestId('page-row').click();
-    await expect(w.getByTestId('page-text')).toContainText('Keep the elbow tight.');
+    await expect(w.getByTestId('page-view')).toContainText('Keep the elbow tight.');
   } finally {
     await run.close();
   }
