@@ -278,7 +278,7 @@ test('a video that moved is marked, and Locate video reattaches its notes', asyn
     copyFileSync(file, moved);
     rmSync(file);
     await rows(w).first().click();
-    await expect(w.getByTestId('notice')).toContainText('video not found at ' + file);
+    await expect(w.getByTestId('notice').filter({ hasText: 'video not found at ' + file })).toHaveCount(1);
     await expect(rows(w).first()).toContainText('Video not found at ' + file);
     expect(library(run.userData)[0]!.missing).toBe(true);
 
@@ -323,7 +323,7 @@ test('delete sends the notes to the Recycle Bin; Remove from list keeps them', a
     await d.getByRole('button', { name: /^Delete/ }).click();
     await w.getByTestId('confirm').getByRole('button', { name: 'Delete' }).click();
     await expect(rows(w)).toHaveCount(1);
-    await expect(w.getByTestId('notice')).toContainText('in the Recycle Bin');
+    await expect(w.getByTestId('notice').filter({ hasText: 'in the Recycle Bin' })).toHaveCount(1);
     expect(whereIs(sessionsDir, 'vnotes:d.mp4_4000')).toBeNull();
     const binned = readdirSync(bin);
     expect(binned).toHaveLength(1);
@@ -346,7 +346,7 @@ test('two vaults: each is a row, and dragging between them asks, then moves the 
   const w = run.window;
   try {
     await w.getByTestId('vault-picker').selectOption('+');
-    await expect(w.getByTestId('notice')).toContainText('Added the vault');
+    await expect(w.getByTestId('notice').filter({ hasText: 'Added the vault' })).toHaveCount(1);
     await w.getByTestId('vault-picker').selectOption('*');
     await toSessions(w);
     await expect(w.getByTestId('vault-row')).toHaveCount(2);
@@ -362,7 +362,7 @@ test('two vaults: each is a row, and dragging between them asks, then moves the 
     const confirm = w.getByTestId('confirm');
     await expect(confirm).toContainText('Its notes move with it');
     await confirm.getByRole('button', { name: 'Move it' }).click();
-    await expect(w.getByTestId('notice').last()).toContainText('Moved');
+    await expect(w.getByTestId('notice').filter({ hasText: 'Moved' })).toHaveCount(1);
     await expect(squadRow).toContainText('1');
     expect(whereIs(join(squad, 'Sessions'), 'vnotes:f.mp4_4000')).not.toBeNull();
     expect(whereIs(join(run.userData, 'Notes', 'Sessions'), 'vnotes:f.mp4_4000')).toBeNull();

@@ -2,17 +2,17 @@ import { toolById, type ToolId } from '@shared/tools';
 import { useApp } from '../state/app';
 import { ReviewPage } from './ReviewPage';
 import { SessionsPage } from './SessionsPage';
+import { SummaryPage } from './SummaryPage';
 import styles from './Shell.module.css';
 
 /* What each sub-tab will hold, until it does. */
-const COMING: Record<string, string> = {
-  'review/summary': 'Each coach’s written summary of the session, with the others’ shown beneath.'
-};
+const COMING: Record<string, string> = {};
 
 /* The sub-tabs that are built. Each stays mounted while its tool is open. */
 const PAGES: Record<string, (active: boolean) => React.ReactNode> = {
   'review/sessions': () => <SessionsPage />,
-  'review/review': (active) => <ReviewPage active={active} />
+  'review/review': (active) => <ReviewPage active={active} />,
+  'review/summary': () => <SummaryPage />
 };
 
 /* A tool open as a tab: its sub-tabs along the top, the chosen one below. */

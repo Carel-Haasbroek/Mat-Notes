@@ -1,0 +1,169 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 22px;
+  min-height: 100%;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.status {
+  color: var(--text-dim);
+  font-size: 0.8rem;
+}
+
+.label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  margin-bottom: 8px;
+}
+
+.text {
+  min-height: 260px;
+  resize: vertical;
+  padding: 14px;
+  font: inherit;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--surface-2, rgba(0, 0, 0, 0.2));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.text:focus {
+  outline: none;
+  border-color: var(--accent-2);
+}
+
+.others {
+  margin-top: 22px;
+}
+
+.others h3,
+.notes h3 {
+  margin: 0 0 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+
+.other {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+}
+
+.otherHead {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+
+.author {
+  color: var(--accent-2);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.when {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+}
+
+.otherText {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  font-size: 0.9rem;
+}
+
+.notes {
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  padding-left: 18px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+  border-radius: 8px;
+}
+
+.row img,
+.noImg {
+  flex: none;
+  width: 96px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 5px;
+  background: var(--border);
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 0.83rem;
+  line-height: 1.4;
+}
+
+.time {
+  color: var(--accent);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.muted,
+.none {
+  color: var(--text-dim);
+}
+
+.none {
+  font-size: 0.85rem;
+}
+
+.empty {
+  margin: 60px auto;
+  max-width: 420px;
+  text-align: center;
+  color: var(--text-dim);
+}
+
+.empty h3 {
+  color: var(--text);
+}

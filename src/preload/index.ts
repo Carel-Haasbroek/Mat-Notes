@@ -24,7 +24,9 @@ const api: MatNotesApi = {
     rename: (id, name) => call(C.vaultRename, id, name),
     remove: (id) => call(C.vaultRemove, id),
     setDefault: (id) => call(C.vaultDefault, id),
-    reveal: (id) => call(C.vaultReveal, id)
+    reveal: (id) => call(C.vaultReveal, id),
+    backupPlan: (id) => call(C.vaultBackupPlan, id),
+    backup: (id, includeVideos) => call(C.vaultBackup, id, includeVideos)
   },
   folders: {
     list: (vaultId) => call(C.folderList, vaultId),
@@ -42,6 +44,11 @@ const api: MatNotesApi = {
   video: {
     open: () => call(C.videoOpen),
     stat: (path) => call(C.videoStat, path)
+  },
+  files: {
+    saveText: (name, text, kind) => call(C.fileSaveText, name, text, kind),
+    saveImage: (name, dataUrl) => call(C.fileSaveImage, name, dataUrl),
+    openText: (kind) => call(C.fileOpenText, kind)
   }
 };
 

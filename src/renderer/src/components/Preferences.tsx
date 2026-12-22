@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { VaultInfo } from '@shared/api';
+import { useEffect, useState } from 'react';
+import type { BackupPlan, VaultInfo } from '@shared/api';
+import { exportAll, importBackup } from '../state/backup';
 import { NAME_MAX, THEMES } from '@shared/prefs';
 import { useApp } from '../state/app';
 import { AskText, Confirm, Dialog } from './Dialog';
@@ -17,6 +18,7 @@ export function Preferences() {
     <Dialog title="Preferences" onClose={() => setPrefsOpen(false)} wide testId="prefs">
       <Vaults />
       <Who />
+      <Backups />
       <Look />
       <div className={styles.actions}>
         <button type="button" onClick={() => setPrefsOpen(false)} data-testid="prefs-close">
@@ -159,6 +161,98 @@ function Who() {
       <p className={styles.hint}>
         Every comment you add is signed with this name, so several coaches can comment on the same moment and you can
         tell who said what.
+      </p>
+    </section>
+  );
+}
+
+function size(bytes: number): string {
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  if (bytes < 1024 * 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  return (bytes / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+}
+
+function Backups() {
+  const vaults = useApp((s) => s.vaults);
+  const notify = useApp((s) => s.notify);
+  const usable = vaults.filter((v) => v.available);
+  const [vaultId, setVaultId] = useState(usable.find((v) => v.isDefault)?.id ?? usable[0]?.id ?? '');
+  const [plan, setPlan] = useState<BackupPlan | null>(null);
+  const [withVideos, setWithVideos] = useState(false);
+  const [busy, setBusy] = useState<'' | 'export' | 'import' | 'zip'>('');
+
+  useEffect(() => {
+    setPlan(null);
+    if (!vaultId) return;
+    let gone = false;
+    void window.matNotes.vaults.backupPlan(vaultId).then((p) => {
+      if (!gone) setPlan(p);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [vaultId]);
+
+  const run = async (kind: 'export' | 'import' | 'zip', job: () => Promise<void>) => {
+    setBusy(kind);
+    try {
+      await job();
+    } catch (err) {
+      notify('That did not work: ' + String((err as Error).message || err));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const zip = () =>
+    run('zip', async () => {
+      const r = await window.matNotes.vaults.backup(vaultId, withVideos);
+      if (!r) return;
+      notify(r.ok ? 'Backed up ' + r.files + ' files (' + size(r.bytes ?? 0) + ') to ' + r.path + '.' : (r.reason ?? 'The backup could not be made.'));
+    });
+
+  return (
+    <section className={styles.block}>
+      <h3>Backups</h3>
+      <div className={styles.backupRow}>
+        <button type="button" disabled={!!busy} onClick={() => void run('export', exportAll)} data-testid="export-all">
+          {busy === 'export' ? 'Exporting…' : 'Export all notes…'}
+        </button>
+        <button type="button" disabled={!!busy} onClick={() => void run('import', importBackup)} data-testid="import-backup">
+          {busy === 'import' ? 'Importing…' : 'Import backup…'}
+        </button>
+      </div>
+      <p className={styles.hint}>
+        Export writes every note, comment, summary and clip into one file. Import reads a file from Mat Notes or Video
+        Notes and only ever adds what is missing: nothing you have is changed or removed.
+      </p>
+
+      <div className={styles.backupRow}>
+        <select value={vaultId} onChange={(e) => setVaultId(e.target.value)} disabled={!!busy || usable.length < 2} aria-label="Vault to back up" data-testid="backup-vault">
+          {usable.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="primary" disabled={!!busy || !vaultId} onClick={() => void zip()} data-testid="backup-vault-btn">
+          {busy === 'zip' ? 'Backing up…' : 'Back up the whole vault…'}
+        </button>
+      </div>
+      {plan && (
+        <p className={styles.hint} data-testid="backup-plan">
+          {plan.files} files, {size(plan.bytes)}.
+          {plan.videos > 0 && (
+            <label className={styles.check}>
+              <input type="checkbox" checked={withVideos} onChange={(e) => setWithVideos(e.target.checked)} data-testid="backup-videos" />
+              Include {plan.videos} video {plan.videos === 1 ? 'file' : 'files'} ({size(plan.videoBytes)})
+            </label>
+          )}
+        </p>
+      )}
+      <p className={styles.hint}>
+        Zips everything in the vault folder (pages, maps, notes, summaries) into one dated file, in a folder you
+        choose. Your vault is only read, never changed.
       </p>
     </section>
   );

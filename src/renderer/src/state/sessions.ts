@@ -17,6 +17,7 @@ import {
   type Segment,
   type SourceInfo
 } from '@shared/sessions';
+import type { Note } from '@shared/notes';
 import { useApp } from './app';
 
 /*
@@ -39,6 +40,16 @@ export interface NewSessionPlace {
 
 export interface SessionsState {
   library: LibraryEntry[];
+  /** the open session's notes, as the Review page last read or saved them */
+  notes: Note[];
+  /** bumped to have the Review page read its notes again (after an import) */
+  reloadSeq: number;
+  /** a moment another page asked the Review page to show */
+  jump: { t: number; seq: number } | null;
+  setNotes(key: string, notes: Note[]): void;
+  reloadNotes(): void;
+  /** shows the Review sub-tab at a moment of the open session */
+  requestJump(t: number): void;
   folders: Record<string, string[]>;
   access: Record<string, Record<string, boolean>>;
   current: OpenSession | null;
@@ -141,6 +152,23 @@ export const useSessions = create<SessionsState>((set, get) => {
 
   return {
     library: [],
+    notes: [],
+    reloadSeq: 0,
+    jump: null,
+
+    setNotes(key, notes) {
+      if (get().current?.entry.key === key) set({ notes });
+    },
+
+    reloadNotes() {
+      set({ reloadSeq: get().reloadSeq + 1 });
+    },
+
+    requestJump(t) {
+      set({ jump: { t, seq: (get().jump?.seq ?? 0) + 1 } });
+      useApp.getState().showSubTab('review', 'review');
+    },
+
     folders: {},
     access: {},
     current: null,
