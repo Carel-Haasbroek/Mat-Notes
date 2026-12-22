@@ -52,7 +52,9 @@ async function main(){
   fs.writeFileSync(path.join(appRoot, 'app.js'), '//');
   fs.writeFileSync(path.join(appRoot, 'package.json'), '{}');
   fs.writeFileSync(path.join(appRoot, 'electron', 'main.js'), '//');
-  const srv = createServer({ root: appRoot });
+  /* Mat Notes' server takes its file rule from the caller; this is Video Notes' list. */
+  const VN_FILES = ['app.html', 'styles.css', 'clipedit.js', 'app.js'];
+  const srv = createServer({ root: appRoot, index: 'app.html', isServable: (rel) => VN_FILES.includes(rel) });
   const port = await srv.listen();
   const enc = Buffer.from(media, 'utf8').toString('base64url');
 

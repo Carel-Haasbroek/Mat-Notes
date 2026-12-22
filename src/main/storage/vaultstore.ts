@@ -1,4 +1,3 @@
-'use strict';
 /*
  * Routing between vaults.
  *
@@ -16,23 +15,24 @@
  * there was only one folder. Nothing here knows how a session is stored.
  */
 
-const fs = require('fs');
-const path = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
-const { FolderStore } = require('./folderstore');
+import { FolderStore } from './folderstore.ts';
+import type { Vaults } from './vaults.ts';
 
 const INDEX_KEY = 'vnotes:index';
 const PREFS_KEY = 'vnotes:prefs';
 const VAULT_RE = /^vault:([^|]+)\|([\s\S]+)$/;
 
-function withVault(id, inner){ return 'vault:' + id + '|' + inner; }
+function withVault(id: any, inner: any): any { return 'vault:' + id + '|' + inner; }
 
 /* Every file, by path and size. Returns what differs, or null when the two match -
    the check that has to pass before the original is removed. */
-function compareTrees(a, b){
-  const list = (root) => {
-    const out = new Map();
-    const walk = (dir, rel) => {
+function compareTrees(a: any, b: any): any {
+  const list = (root: string) => {
+    const out = new Map<any, any>();
+    const walk = (dir: string, rel: string) => {
       let names;
       try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
       for (const e of names){
@@ -60,21 +60,26 @@ class VaultStore {
    * this machine's, and a shared vault is the last place they belong - two coaches
    * would otherwise take turns overwriting each other's settings.
    */
-  constructor(vaults, prefsFile){
+  declare vaults: Vaults;
+  declare prefsFile: string;
+  declare author: string;
+  declare stores: Map<string, FolderStore>;
+
+  constructor(vaults: Vaults, prefsFile: string){
     this.vaults = vaults;
     this.prefsFile = prefsFile;
     this.author = 'me';
     this.stores = new Map();
   }
 
-  setAuthor(author){
+  setAuthor(author: any): any {
     if (!author) return;
     this.author = author;
     for (const s of this.stores.values()) s.setAuthor(author);
   }
 
   /* Opened lazily, so an unplugged drive costs nothing until something asks for it. */
-  storeFor(id){
+  storeFor(id: any): any {
     const v = this.vaults.byId(id);
     if (!v || !this.vaults.available(v)) return null;
     if (!this.stores.has(id)) this.stores.set(id, new FolderStore(v.path, this.author));
@@ -83,16 +88,16 @@ class VaultStore {
 
   /* A vault removed from the list, or one whose folder has gone, drops its store so a
      later re-add opens the folder afresh rather than reusing a stale index. */
-  forget(id){ this.stores.delete(id); }
+  forget(id: string): void { this.stores.delete(id); }
 
-  route(key){
+  route(key: any): any {
     const m = VAULT_RE.exec(key);
     if (m) return { id: m[1], inner: m[2] };
     const first = this.vaults.first();
     return { id: first ? first.id : null, inner: key };
   }
 
-  get(key){
+  get(key: any): any {
     if (key === INDEX_KEY) return this._readLibrary();
     if (key === PREFS_KEY) return this._readPrefs();
     const { id, inner } = this.route(key);
@@ -100,7 +105,7 @@ class VaultStore {
     return store ? store.get(inner) : null;
   }
 
-  set(key, value){
+  set(key: any, value: any): any {
     if (key === INDEX_KEY) return this._writeLibrary(value);
     if (key === PREFS_KEY){
       try {
@@ -116,13 +121,13 @@ class VaultStore {
     return store ? store.set(inner, value) : false;
   }
 
-  delete(key){
+  delete(key: any): any {
     const { id, inner } = this.route(key);
     const store = this.storeFor(id);
     return store ? store.delete(inner) : false;
   }
 
-  moveSession(key, groupPath){
+  moveSession(key: any, groupPath: any): any {
     const { id, inner } = this.route(key);
     const store = this.storeFor(id);
     return store ? store.moveSession(inner, groupPath) : false;
@@ -130,13 +135,13 @@ class VaultStore {
 
   /* ---------- folders ---------- */
   /* Straight through to the vault that owns them; the paths are that vault's own. */
-  folders(id){ const s = this.storeFor(id); return s ? s.folders() : []; }
-  folderAccess(id){ const s = this.storeFor(id); return s ? s.folderAccess() : {}; }
-  createFolder(id, rel){ const s = this.storeFor(id); return s ? s.createFolder(rel) : false; }
-  renameFolder(id, a, b){ const s = this.storeFor(id); return s ? s.renameFolder(a, b) : false; }
-  removeFolder(id, rel){ const s = this.storeFor(id); return s ? s.removeFolder(rel) : false; }
+  folders(id: any): any { const s = this.storeFor(id); return s ? s.folders() : []; }
+  folderAccess(id: any): any { const s = this.storeFor(id); return s ? s.folderAccess() : {}; }
+  createFolder(id: any, rel: any): any { const s = this.storeFor(id); return s ? s.createFolder(rel) : false; }
+  renameFolder(id: any, a: any, b: any): any { const s = this.storeFor(id); return s ? s.renameFolder(a, b) : false; }
+  removeFolder(id: any, rel: any): any { const s = this.storeFor(id); return s ? s.removeFolder(rel) : false; }
 
-  sessionWritable(key){
+  sessionWritable(key: any): any {
     const { id, inner } = this.route(key);
     const s = this.storeFor(id);
     return !!s && s.sessionWritable(inner);
@@ -153,7 +158,7 @@ class VaultStore {
    *
    * Nothing is removed until the copy has been checked file by file.
    */
-  moveSessionToVault(key, toVaultId, groupPath){
+  moveSessionToVault(key: any, toVaultId: any, groupPath: any): any {
     const { id: fromId, inner } = this.route(key);
     if (!fromId || fromId === toVaultId) return { ok: false, reason: 'same' };
 
@@ -176,7 +181,7 @@ class VaultStore {
 
     const dst = to.freeSessionPath(path.basename(src), groupPath);
     try { fs.cpSync(src, dst, { recursive: true }); }
-    catch (e) { return { ok: false, reason: 'copy failed: ' + e.message }; }
+    catch (e) { return { ok: false, reason: 'copy failed: ' + (e as Error).message }; }
 
     const diff = compareTrees(src, dst);
     if (diff){
@@ -194,7 +199,7 @@ class VaultStore {
 
   /* Settings used to live in the first vault. Read them from there once, so upgrading
      does not hand anyone a blank name and a reset theme. */
-  _readPrefs(){
+  _readPrefs(): any {
     try { return fs.readFileSync(this.prefsFile, 'utf8'); } catch (e) {}
     const first = this.vaults.first();
     const s = first ? this.storeFor(first.id) : null;
@@ -205,7 +210,7 @@ class VaultStore {
 
   /* Every vault's keys, each carrying its vault, plus the two that are not a vault's:
      the merged library and this machine's prefs. */
-  keys(){
+  keys(): any {
     const out = [INDEX_KEY, PREFS_KEY];
     for (const v of this.vaults.list()){
       const store = this.storeFor(v.id);
@@ -225,8 +230,8 @@ class VaultStore {
    * the library.json it always had - unprefixed keys, no vault field - so another
    * coach's app, or an older build, reads it without knowing vaults exist.
    */
-  _readLibrary(){
-    const all = [];
+  _readLibrary(): any {
+    const all: any[] = [];
     for (const v of this.vaults.list()){
       const store = this.storeFor(v.id);
       if (!store) continue;
@@ -246,12 +251,12 @@ class VaultStore {
     return JSON.stringify(all);
   }
 
-  _writeLibrary(value){
+  _writeLibrary(value: any): any {
     let list;
     try { list = JSON.parse(value); } catch (e) { return false; }
     if (!Array.isArray(list)) return false;
 
-    const byVault = new Map();
+    const byVault = new Map<any, any>();
     for (const v of this.vaults.list()) byVault.set(v.id, []);
 
     for (const e of list){
@@ -277,4 +282,4 @@ class VaultStore {
   }
 }
 
-module.exports = { VaultStore, withVault, VAULT_RE };
+export { VaultStore, withVault, compareTrees, VAULT_RE, INDEX_KEY, PREFS_KEY };
