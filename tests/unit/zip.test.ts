@@ -54,7 +54,7 @@ describe('the backup zip', () => {
     execFileSync('powershell', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${out}' -DestinationPath '${dest}'`]);
     expect(readFileSync(join(dest, 'V', 'sub', 'b.md'), 'utf8')).toBe('hello');
     expect(readFileSync(join(dest, 'V', 'a.json'), 'utf8')).toBe('{"x":1}');
-  });
+  }, 30_000); /* PowerShell starts slowly on a busy machine */
 
   it('skips what it is told to', () => {
     const vault = temp();

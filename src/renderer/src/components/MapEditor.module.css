@@ -1,0 +1,247 @@
+.editor {
+  --map-bg: var(--bg, #15121f);
+  --map-dot: rgba(255, 255, 255, 0.09);
+  --map-edge: var(--text-dim, #9a93b5);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 20px 20px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bar button {
+  padding: 6px 11px;
+  font-size: 0.82rem;
+}
+
+.mapTitle {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.status {
+  color: var(--text-dim);
+  font-size: 0.8rem;
+}
+
+.status[data-status='conflict'],
+.status[data-status='gone'],
+.status[data-status='failed'] {
+  color: var(--accent);
+}
+
+.grow {
+  flex: 1;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+}
+
+.banner span {
+  flex: 1;
+  min-width: 240px;
+}
+
+.problem {
+  color: var(--accent);
+  font-size: 0.82rem;
+  margin: 0;
+}
+
+.canvas {
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--map-bg);
+}
+
+.canvas :global(.react-flow) {
+  --xy-background-color: transparent;
+  --xy-node-background-color: transparent;
+  --xy-node-border: none;
+  --xy-node-boxshadow-selected: none;
+  --xy-controls-button-background-color: var(--surface, #241f35);
+  --xy-controls-button-background-color-hover: var(--surface-2, #2e2843);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-minimap-background-color: var(--surface, #1d1a2b);
+  --xy-edge-label-background-color: var(--map-bg);
+  --xy-edge-label-color: var(--text);
+  --xy-selection-background-color: rgba(120, 220, 210, 0.08);
+  --xy-selection-border: 1px dashed var(--accent-2);
+}
+
+.canvas :global(.react-flow__node) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+}
+
+.canvas :global(.react-flow__edge.selected .react-flow__edge-path) {
+  stroke: var(--accent-2) !important;
+  stroke-width: 3 !important;
+}
+
+.box {
+  --node-colour: var(--border, #4a4366);
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border: 2px solid var(--node-colour);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--node-colour) 14%, var(--surface, #211c31));
+  color: var(--text);
+  text-align: center;
+  overflow: hidden;
+}
+
+.box[data-kind='text'] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.box[data-kind='missing'] {
+  border-style: dotted;
+  opacity: 0.7;
+}
+
+:global(.react-flow__node.selected) .box {
+  box-shadow: 0 0 0 2px var(--accent-2);
+}
+
+.title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}
+
+.text {
+  font-size: 0.85rem;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.group {
+  --node-colour: var(--accent-2, #6fd6cc);
+  width: 100%;
+  height: 100%;
+  border: 2px solid color-mix(in srgb, var(--node-colour) 60%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--node-colour) 6%, transparent);
+}
+
+.groupLabel {
+  position: absolute;
+  top: -26px;
+  left: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--node-colour);
+  white-space: nowrap;
+}
+
+.handle {
+  width: 9px !important;
+  height: 9px !important;
+  background: var(--accent-2) !important;
+  border: 2px solid var(--map-bg) !important;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+:global(.react-flow__node:hover) .handle,
+:global(.react-flow__node.selected) .handle,
+:global(.react-flow.connecting) .handle {
+  opacity: 1;
+}
+
+.resizeLine {
+  border-color: var(--accent-2) !important;
+}
+
+.resizeHandle {
+  background: var(--accent-2) !important;
+  border: none !important;
+  width: 8px !important;
+  height: 8px !important;
+}
+
+.minimap {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.emptyHint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.none {
+  margin: 20px;
+  flex: 1;
+  align-self: flex-start;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 22px 24px;
+}
+
+.none p {
+  margin: 0 0 6px;
+}
+
+.dim {
+  color: var(--text-dim);
+  font-size: 0.82rem;
+}
+
+.linkBtn {
+  background: none;
+  border: none;
+  padding: 6px 0 0;
+  color: var(--accent-2);
+  font-size: 0.8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.canvas :global(.react-flow__controls-button svg) {
+  fill: var(--text);
+}
