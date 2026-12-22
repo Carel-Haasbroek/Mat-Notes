@@ -1,5 +1,6 @@
 import { toolById, type ToolId } from '@shared/tools';
 import { useApp } from '../state/app';
+import { MapsPage, PagesPage } from './RecapLists';
 import { ReviewPage } from './ReviewPage';
 import { SessionsPage } from './SessionsPage';
 import { SummaryPage } from './SummaryPage';
@@ -12,7 +13,9 @@ const COMING: Record<string, string> = {};
 const PAGES: Record<string, (active: boolean) => React.ReactNode> = {
   'review/sessions': () => <SessionsPage />,
   'review/review': (active) => <ReviewPage active={active} />,
-  'review/summary': () => <SummaryPage />
+  'review/summary': () => <SummaryPage />,
+  'recap/maps': (active) => <MapsPage active={active} />,
+  'recap/pages': (active) => <PagesPage active={active} />
 };
 
 /* A tool open as a tab: its sub-tabs along the top, the chosen one below. */

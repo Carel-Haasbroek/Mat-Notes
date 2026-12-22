@@ -12,6 +12,7 @@ import * as path from 'node:path';
 import { app, dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions } from 'electron';
 import { stamp, safeFileName } from '@shared/backup';
 import { checkImport, openReadOnly, overlaps, runImport, videoNotesPrefs, videoNotesVaults } from './importer.ts';
+import { Systems } from './systems.ts';
 import { VIDEO, ZIP_LIMIT, ZIP_MAX_FILES, listFiles, readZip, writeZip } from './zip.ts';
 import {
   Channels as C,
@@ -264,6 +265,73 @@ export function registerIpc(s: Services): void {
     } catch (err) {
       return { ok: false, reason: 'The import stopped: ' + String((err as Error).message || err) };
     }
+  });
+
+  /* ---------- maps and pages in a vault's Systems folder ---------- */
+  /* the vault's Systems folder, if the vault is known and its folder is there */
+  const systemsOf = (id: unknown): Systems | null => {
+    const v = s.vaults.byId(str(id));
+    return v && s.vaults.available(v) ? new Systems(v.path) : null;
+  };
+  const failed = (err: unknown) => String((err as Error)?.message || err);
+  ipcMain.handle(C.systemsList, (_e, id: unknown) => systemsOf(id)?.list() ?? null);
+  ipcMain.handle(C.systemsReadMap, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { error: 'That vault’s folder isn’t there.' };
+    try {
+      return sys.readMap(str(rel));
+    } catch (err) {
+      return { error: failed(err) };
+    }
+  });
+  ipcMain.handle(C.systemsWriteMap, (_e, id: unknown, rel: unknown, text: unknown, base: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
+    try {
+      return sys.writeMap(str(rel), str(text), str(base));
+    } catch (err) {
+      return { ok: false, reason: failed(err) };
+    }
+  });
+  ipcMain.handle(C.systemsCreateMap, (_e, id: unknown, name: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
+    if (!sys.writable()) return { ok: false, reason: 'This vault is read-only for you.' };
+    try {
+      return sys.createMap(str(name));
+    } catch (err) {
+      return { ok: false, reason: failed(err) };
+    }
+  });
+  ipcMain.handle(C.systemsEnsurePage, (_e, id: unknown, title: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
+    if (!sys.writable()) return { ok: false, reason: 'This vault is read-only for you.' };
+    try {
+      return sys.ensurePage(str(title));
+    } catch (err) {
+      return { ok: false, reason: failed(err) };
+    }
+  });
+  ipcMain.handle(C.systemsReadPage, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { error: 'That vault’s folder isn’t there.' };
+    try {
+      return sys.readPage(str(rel));
+    } catch (err) {
+      return { error: failed(err) };
+    }
+  });
+  ipcMain.handle(C.systemsReveal, (_e, id: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return false;
+    try {
+      fs.mkdirSync(sys.root, { recursive: true });
+    } catch {
+      /* a read-only vault: open the vault itself instead */
+    }
+    void shell.openPath(fs.existsSync(sys.root) ? sys.root : path.dirname(sys.root));
+    return true;
   });
 
   /* ---------- saving and opening files ---------- */

@@ -38,7 +38,7 @@ export const TOOLS: readonly Tool[] = [
     id: 'recap',
     name: 'Recap tool',
     blurb: 'System maps whose nodes are technique pages, for study after class.',
-    ready: false,
+    ready: true,
     tabs: [
       { id: 'maps', name: 'Maps' },
       { id: 'pages', name: 'Pages' }

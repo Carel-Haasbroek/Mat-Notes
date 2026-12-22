@@ -30,5 +30,9 @@
     "vite": "^8.4.5",
     "vitest": "^5.1.2",
     "zustand": "^5.1.1"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
+    "@xyflow/react": "^13.1.0"
   }
 }
