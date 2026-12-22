@@ -28,6 +28,9 @@ portable:
   # shown while the portable unpacks itself, before the app can draw anything;
   # drawn by scripts/make-splash.ps1
   splashImage: build/splash.bmp
+  # zip unpacks in about half the time of 7z (about 9 s against 17 s to the window,
+  # measured 2026-12-22), for an exe about 45 MB bigger
+  useZip: true
 publish:
   provider: github
   owner: Carel-Haasbroek
