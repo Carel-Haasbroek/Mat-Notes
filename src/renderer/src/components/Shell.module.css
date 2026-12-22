@@ -242,6 +242,18 @@
   padding: 28px;
 }
 
+/* the review page runs edge to edge and scrolls inside its own panels */
+.fullPage {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+}
+
+.page[hidden],
+.tool[hidden] {
+  display: none;
+}
+
 .placeholder {
   max-width: 560px;
   margin: 8vh auto 0;

@@ -1,0 +1,936 @@
+/* The Review sub-tab, ported from Video Notes' stage, controls and notes panel.
+   Colours come from theme.css, so every theme applies. */
+
+.workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+
+.empty {
+  margin: 10vh auto 0;
+  text-align: center;
+  color: var(--text-dim);
+}
+
+.stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 20px;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.where {
+  color: var(--text-dim);
+  font-size: 0.74rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.readOnly {
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--warn);
+  border: 1px solid rgba(var(--warn-rgb), 0.5);
+  background: rgba(var(--warn-rgb), 0.1);
+}
+
+/* the video takes what is left and letterboxes; a size container, so the box below can
+   fit itself against both axes without distorting (which would misplace drawings) */
+.stageVideo {
+  flex: 1;
+  min-height: 180px;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.videoWrap {
+  position: relative;
+  --note-h: max(20%, 68px);
+  width: min(100cqw, calc(100cqh * var(--ar, 1.7778)));
+  aspect-ratio: var(--ar, 1.7778);
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.1), 0 10px 34px rgba(0, 0, 0, 0.5);
+}
+
+/* holds the video and the canvas, so both turn together */
+.rotor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+}
+
+.rotor video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.yt {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+.yt iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.canvas[data-mode='review'] {
+  display: block;
+  pointer-events: none;
+  cursor: default;
+}
+
+.canvas[data-mode='draw'] {
+  display: block;
+}
+
+/* ---------- floating controls ---------- */
+.hud {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  max-width: calc(100% - 20px);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(12, 8, 22, 0.72);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  transition:
+    opacity 0.25s ease,
+    bottom 0.22s ease;
+}
+
+.hudRaised {
+  bottom: calc(var(--note-h) + 10px);
+}
+
+.idle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud:hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hudControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  transition: opacity 0.18s ease;
+}
+
+/* collapsed, the pill's chrome goes but the toggle stays where it was */
+.hudCollapsed {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.hudCollapsed .hudControls {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hudCollapsed .hudToggle {
+  pointer-events: auto;
+  background: rgba(12, 8, 22, 0.72);
+}
+
+.hudCollapsed .hudToggle svg {
+  transform: rotate(180deg);
+}
+
+.hudToggle,
+.hudBtn {
+  padding: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 13, 31, 0.62);
+  color: #e3def1;
+}
+
+.hudToggle {
+  width: 22px;
+  height: 22px;
+}
+
+.hudToggle svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.22s ease;
+}
+
+.hudBtn {
+  width: 30px;
+  height: 30px;
+}
+
+.hudBtn svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+.hudToggle:hover:not(:disabled),
+.hudBtn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.24);
+}
+
+.next:hover:not(:disabled) {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+}
+
+.stroke svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rate {
+  width: auto;
+  min-width: 34px;
+  padding: 0 7px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.on {
+  color: var(--accent-2);
+  border-color: rgba(var(--accent-2-rgb), 0.5);
+}
+
+.muted {
+  color: var(--danger);
+  border-color: rgba(var(--danger-rgb), 0.5);
+}
+
+.hudTime {
+  color: var(--accent-2);
+  font-size: 0.76rem;
+  letter-spacing: 0.04em;
+  margin-left: 4px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+.sound {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.volume {
+  width: 64px;
+  margin: 0;
+  height: 16px;
+  accent-color: var(--accent-2);
+  cursor: pointer;
+}
+
+.sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 0;
+  background: rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.track {
+  width: 34px;
+  height: 18px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  position: relative;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease;
+}
+
+.switch input:checked + .track {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+
+.switch input:checked + .track .knob {
+  transform: translateX(16px);
+  background: var(--accent);
+}
+
+.switch input:focus-visible + .track {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+.switchLabel {
+  color: #c9c2e0;
+  font-size: 0.78rem;
+}
+
+.switch input:checked ~ .switchLabel {
+  color: #f2eefb;
+}
+
+.hold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.hold input[type='range'] {
+  width: 80px;
+  margin: 0;
+  height: 16px;
+  accent-color: var(--accent-2);
+}
+
+.holdValue {
+  color: var(--accent-2);
+  font-size: 0.78rem;
+  min-width: 46px;
+  text-align: right;
+}
+
+.label {
+  color: #a9a1c8;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.drawBar .label {
+  color: var(--text-dim);
+}
+
+.gap {
+  margin-left: 10px;
+}
+
+.mark {
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+
+/* ---------- the note shown over the video ---------- */
+.noteView {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--note-h);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 16px;
+  background: linear-gradient(180deg, rgba(12, 8, 22, 0.55), rgba(12, 8, 22, 0.86));
+  border-top: 1px solid rgba(var(--accent-rgb), 0.4);
+  backdrop-filter: blur(3px);
+  text-align: center;
+  transition: transform 0.22s ease;
+}
+
+.noteViewCollapsed {
+  transform: translateY(100%);
+}
+
+.noteViewCollapsed .noteViewBody {
+  opacity: 0;
+}
+
+.noteViewBody {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* a tight dark halo plus a wider soft drop keeps text legible over a bright mat */
+.noteViewTime {
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 0 3px rgba(0, 0, 0, 0.95),
+    0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+.noteViewText {
+  color: #f2eefb;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  overflow-y: auto;
+  min-height: 0;
+  text-shadow:
+    0 0 3px rgba(0, 0, 0, 0.95),
+    0 1px 3px rgba(0, 0, 0, 0.9),
+    0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+.dim {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.nvCmt {
+  margin-top: 2px;
+}
+
+.nvWho {
+  color: var(--accent-2);
+  font-weight: 700;
+  font-size: 0.85em;
+  margin-right: 8px;
+}
+
+/* the chevron rides on the strip's top edge and stays when it collapses */
+.noteViewToggle {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40px;
+  height: 20px;
+  padding: 0;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px 6px 0 0;
+  border: 1px solid rgba(var(--accent-rgb), 0.4);
+  border-bottom: none;
+  background: rgba(12, 8, 22, 0.9);
+  color: var(--accent);
+}
+
+.noteViewToggle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(180deg);
+  transition: transform 0.22s ease;
+}
+
+.noteViewCollapsed .noteViewToggle svg {
+  transform: none;
+}
+
+/* ---------- timeline ---------- */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timeline input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  height: 20px;
+}
+
+.marks {
+  position: relative;
+  height: 12px;
+}
+
+.markTick {
+  position: absolute;
+  top: 0;
+  width: 3px;
+  height: 10px;
+  padding: 0;
+  border: none;
+  background: var(--accent-2);
+  border-radius: 2px;
+  cursor: pointer;
+  transform: translateX(-1.5px);
+  box-shadow: 0 0 8px rgba(var(--accent-2-rgb), 0.45);
+}
+
+.markTick:hover:not(:disabled) {
+  height: 12px;
+  background: var(--mark-hi);
+  border: none;
+}
+
+/* ---------- drawing ---------- */
+.drawBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+}
+
+.drawRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 22px);
+  gap: 5px;
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  padding: 0;
+}
+
+.swatch.selected {
+  border-color: var(--text);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+}
+
+.customColour {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  padding: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: conic-gradient(#ff2d78, #ffb020, #ffe83d, #3dff9e, #35c9ff, #a86bff, #ff2d78);
+}
+
+.customColour.selected {
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+}
+
+.customColour input[type='color'] {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.customColour input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.customColour input[type='color']::-webkit-color-swatch {
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+}
+
+.sizeBtn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dot {
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.sizeBtn.selected,
+.toolBtn.selected {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.sizeBtn.selected .dot {
+  background: var(--accent);
+}
+
+.noteText {
+  width: 100%;
+  min-height: 58px;
+  resize: vertical;
+}
+
+.drawActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.drawHint {
+  color: var(--accent-2);
+  font-size: 0.8rem;
+  margin-right: auto;
+}
+
+.grow {
+  flex: 1;
+}
+
+/* ---------- notes panel ---------- */
+.panel {
+  width: 330px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panelTitle {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+
+.notesList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.noteEmpty {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  padding: 14px;
+  line-height: 1.55;
+}
+
+.noteItem {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  align-items: flex-start;
+  border: 1px solid transparent;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.noteItem:hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+}
+
+/* the note playback has most recently reached */
+.current,
+.current:hover {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+
+.noteBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.noteTime {
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.cmt {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin-top: 4px;
+}
+
+.cmtAuthor {
+  color: var(--accent-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.cmtText {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* the delete cross stays out of the way until the moment is hovered */
+.cmtDel {
+  background: transparent;
+  border: none;
+  color: transparent;
+  flex-shrink: 0;
+  padding: 0 3px;
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.noteItem:hover .cmtDel {
+  color: var(--text-dim);
+}
+
+.cmtDel:hover:not(:disabled) {
+  color: var(--danger);
+  background: transparent;
+  box-shadow: none;
+  border: none;
+}
+
+.cmtAdd {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.cmtInput {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.78rem;
+  padding: 4px 7px;
+}
+
+/* Post appears once there is something to post; Enter works either way */
+.cmtPost {
+  display: none;
+  padding: 4px 9px;
+  font-size: 0.74rem;
+}
+
+.ready .cmtPost {
+  display: inline-block;
+}
+
+.iconBtn {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 3px 6px;
+  font-size: 0.95rem;
+}
+
+.iconBtn:hover:not(:disabled) {
+  color: var(--accent-2);
+  box-shadow: none;
+  border: none;
+  background: transparent;
+}
+
+.del:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.linkBtn {
+  background: transparent;
+  border: none;
+  color: var(--accent-2);
+  font-size: 0.8rem;
+  padding: 8px 14px 12px;
+  text-align: left;
+}
+
+.linkBtn:hover:not(:disabled) {
+  color: var(--accent);
+  box-shadow: none;
+  border: none;
+  background: transparent;
+}
+
+/* ---------- lightbox and recently deleted ---------- */
+.lbImg {
+  width: 100%;
+  border-radius: 6px;
+  display: block;
+  background: #000;
+  margin-top: 12px;
+}
+
+.lbText {
+  font-size: 0.92rem;
+  line-height: 1.55;
+  margin-top: 10px;
+  white-space: pre-wrap;
+}
+
+.lbActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  align-items: center;
+}
+
+.trashList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.trashRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.trashThumb {
+  width: 96px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.trashMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.trashText {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.trashWhen {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  margin-top: 2px;
+}

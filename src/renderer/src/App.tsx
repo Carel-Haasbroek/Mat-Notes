@@ -16,6 +16,7 @@ let loading: Promise<void> | null = null;
 export function App() {
   const ready = useApp((s) => s.ready);
   const view = useApp((s) => s.view);
+  const open = useApp((s) => s.open);
   const notices = useApp((s) => s.notices);
   const dismiss = useApp((s) => s.dismiss);
 
@@ -26,7 +27,13 @@ export function App() {
   return (
     <div className={styles.app} data-ready={ready}>
       <TopBar />
-      <main className={`${styles.surface} mn-surface`}>{view === 'home' ? <Home /> : <ToolView tool={view} />}</main>
+      {/* open tools stay mounted while another tab is in front, so a video keeps its place */}
+      <main className={`${styles.surface} mn-surface`}>
+        {view === 'home' && <Home />}
+        {open.map((id) => (
+          <ToolView key={id} tool={id} active={view === id} />
+        ))}
+      </main>
       <Preferences />
       <NameDialog />
       <div className={styles.notices} aria-live="polite">

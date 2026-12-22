@@ -9,14 +9,14 @@ const COMING: Record<string, string> = {
   'review/summary': 'Each coach’s written summary of the session, with the others’ shown beneath.'
 };
 
-/* The sub-tabs that are built. */
-const PAGES: Record<string, React.ReactNode> = {
-  'review/sessions': <SessionsPage />,
-  'review/review': <ReviewPage />
+/* The sub-tabs that are built. Each stays mounted while its tool is open. */
+const PAGES: Record<string, (active: boolean) => React.ReactNode> = {
+  'review/sessions': () => <SessionsPage />,
+  'review/review': (active) => <ReviewPage active={active} />
 };
 
 /* A tool open as a tab: its sub-tabs along the top, the chosen one below. */
-export function ToolView(props: { tool: ToolId }) {
+export function ToolView(props: { tool: ToolId; active: boolean }) {
   const tool = toolById(props.tool);
   const current = useApp((s) => s.subTab[props.tool]);
   const showSubTab = useApp((s) => s.showSubTab);
@@ -24,7 +24,7 @@ export function ToolView(props: { tool: ToolId }) {
   const active = tool.tabs.find((t) => t.id === current) ?? tool.tabs[0]!;
 
   return (
-    <div className={styles.tool} data-testid={`tool-view-${tool.id}`}>
+    <div className={styles.tool} hidden={!props.active} data-testid={`tool-view-${tool.id}`}>
       <nav className={styles.subTabs} aria-label={tool.name}>
         {tool.tabs.map((t) => (
           <button
@@ -39,15 +39,24 @@ export function ToolView(props: { tool: ToolId }) {
           </button>
         ))}
       </nav>
-      <section className={styles.page} data-testid={`page-${tool.id}-${active.id}`}>
-        {PAGES[tool.id + '/' + active.id] ?? (
-          <div className={styles.placeholder}>
-            <h3>{active.name}</h3>
-            <p>{COMING[tool.id + '/' + active.id] ?? 'Coming soon.'}</p>
-            <span className={styles.coming}>Coming soon</span>
-          </div>
-        )}
-      </section>
+      {tool.tabs.map((t) => {
+        const page = PAGES[tool.id + '/' + t.id];
+        const shown = t.id === active.id;
+        if (!page && !shown) return null;
+        return (
+          <section key={t.id} className={`${styles.page} ${t.id === 'review' ? styles.fullPage : ''}`} hidden={!shown} data-testid={`page-${tool.id}-${t.id}`}>
+            {page ? (
+              page(shown && props.active)
+            ) : (
+              <div className={styles.placeholder}>
+                <h3>{t.name}</h3>
+                <p>{COMING[tool.id + '/' + t.id] ?? 'Coming soon.'}</p>
+                <span className={styles.coming}>Coming soon</span>
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
