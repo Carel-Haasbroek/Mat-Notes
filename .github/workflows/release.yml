@@ -79,8 +79,15 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${setup[0]}" "${portable[0]}" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "${setup[0]}" "${portable[0]}" \
-              --title "$GITHUB_REF_NAME" --generate-notes
+            # hand-written notes for this version when there are some, else GitHub's own
+            notes="release-notes/${GITHUB_REF_NAME#v}.md"
+            if [ -f "$notes" ]; then
+              gh release create "$GITHUB_REF_NAME" "${setup[0]}" "${portable[0]}" \
+                --title "Mat Notes ${GITHUB_REF_NAME#v}" --notes-file "$notes"
+            else
+              gh release create "$GITHUB_REF_NAME" "${setup[0]}" "${portable[0]}" \
+                --title "$GITHUB_REF_NAME" --generate-notes
+            fi
           fi
 
       # A green run that published nothing is the failure worth catching.
