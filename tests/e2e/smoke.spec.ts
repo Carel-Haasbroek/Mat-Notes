@@ -21,8 +21,11 @@ test('shows the version from the main process', async () => {
   await expect(run.window.getByTestId('version')).toHaveText(`v${version}`);
 });
 
-test('the home screen lists the three tools, all marked coming', async () => {
-  for (const id of ['review', 'recap', 'editor']) {
+test('the home screen lists the three tools: Match review live, the others coming', async () => {
+  const review = run.window.getByTestId('tool-review');
+  await expect(review).toBeEnabled();
+  await expect(review).not.toContainText('Coming');
+  for (const id of ['recap', 'editor']) {
     const tile = run.window.getByTestId(`tool-${id}`);
     await expect(tile).toBeVisible();
     await expect(tile).toBeDisabled();

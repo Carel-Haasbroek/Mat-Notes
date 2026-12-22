@@ -1,51 +1,41 @@
-import { useEffect, useState } from 'react';
-import type { AppInfo } from '@shared/api';
-import { TOOLS } from '@shared/tools';
-import styles from './App.module.css';
+import { useEffect } from 'react';
+import { Home } from './components/Home';
+import { NameDialog, Preferences } from './components/Preferences';
+import { ToolView } from './components/ToolView';
+import { TopBar } from './components/TopBar';
+import { useApp } from './state/app';
+import styles from './components/Shell.module.css';
+
+/* StrictMode runs effects twice in development; the shell loads once. */
+let loading: Promise<void> | null = null;
 
 /*
- * The skeleton's home screen: the tool launcher with every tool marked "coming".
- * Milestone 3 turns the tiles into tabs with sub-tabs; this proves the window, the
- * bridge to the main process and the build all work.
+ * The shell: the top bar with Home and a tab per open tool, the page underneath, and
+ * Preferences, the name prompt and notices over it.
  */
 export function App() {
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  const ready = useApp((s) => s.ready);
+  const view = useApp((s) => s.view);
+  const notices = useApp((s) => s.notices);
+  const dismiss = useApp((s) => s.dismiss);
 
   useEffect(() => {
-    let live = true;
-    window.matNotes.appInfo().then((i) => {
-      if (live) setInfo(i);
-    });
-    return () => {
-      live = false;
-    };
+    loading ??= useApp.getState().load();
   }, []);
 
   return (
-    <main className={styles.home}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>Mat Notes</h1>
-        <span className={styles.version} data-testid="version">
-          {info ? `v${info.version}` : ''}
-        </span>
-      </header>
-
-      <ul className={styles.tools} aria-label="Tools">
-        {TOOLS.map((tool) => (
-          <li key={tool.id}>
-            <button
-              type="button"
-              className={styles.tile}
-              disabled={!tool.ready}
-              data-testid={`tool-${tool.id}`}
-            >
-              <span className={styles.toolName}>{tool.name}</span>
-              <span className={styles.blurb}>{tool.blurb}</span>
-              {!tool.ready && <span className={styles.coming}>Coming</span>}
-            </button>
-          </li>
+    <div className={styles.app} data-ready={ready}>
+      <TopBar />
+      <main className={`${styles.surface} mn-surface`}>{view === 'home' ? <Home /> : <ToolView tool={view} />}</main>
+      <Preferences />
+      <NameDialog />
+      <div className={styles.notices} aria-live="polite">
+        {notices.map((n) => (
+          <button key={n.id} type="button" className={styles.notice} onClick={() => dismiss(n.id)} data-testid="notice">
+            {n.text}
+          </button>
         ))}
-      </ul>
-    </main>
+      </div>
+    </div>
   );
 }

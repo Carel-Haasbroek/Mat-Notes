@@ -1,0 +1,194 @@
+import { create } from 'zustand';
+import type { MatNotesApi, VaultInfo } from '@shared/api';
+import { NAME_MAX, PREFS_KEY, authorFile, mergePrefs, parsePrefs, type Prefs } from '@shared/prefs';
+import { toolById, type ToolId } from '@shared/tools';
+
+/*
+ * The shell's state: this machine's preferences, the vaults, which tool tab is open
+ * and which of its sub-tabs. One store for the shell; each tool gets its own later.
+ */
+
+export type View = 'home' | ToolId;
+
+export interface Notice {
+  id: number;
+  text: string;
+}
+
+export interface AppState {
+  ready: boolean;
+  prefs: Prefs;
+  vaults: VaultInfo[];
+  view: View;
+  /** tools opened as tabs along the top, in the order they were opened */
+  open: ToolId[];
+  /** the sub-tab showing in each tool */
+  subTab: Partial<Record<ToolId, string>>;
+  prefsOpen: boolean;
+  /** the name dialog: 'first' cannot be dismissed until a name is given */
+  askName: 'first' | 'change' | null;
+  notices: Notice[];
+
+  load(): Promise<void>;
+  openTool(id: ToolId): void;
+  closeTool(id: ToolId): void;
+  goHome(): void;
+  showSubTab(tool: ToolId, tab: string): void;
+  setTheme(theme: string): Promise<void>;
+  setName(name: string): Promise<boolean>;
+  setPrefsOpen(open: boolean): void;
+  setAskName(mode: 'first' | 'change' | null): void;
+  refreshVaults(): Promise<void>;
+  addVault(): Promise<void>;
+  renameVault(id: string, name: string): Promise<void>;
+  forgetVault(id: string): Promise<void>;
+  makeDefault(id: string): Promise<void>;
+  /** the vault picker: '' is all vaults */
+  viewVault(id: string): Promise<void>;
+  notify(text: string): void;
+  dismiss(id: number): void;
+}
+
+const api = (): MatNotesApi => window.matNotes;
+
+/* The whole stored prefs object, so a save keeps the fields only Video Notes uses. */
+let stored: Record<string, unknown> = {};
+let noticeId = 0;
+
+function applyTheme(theme: string): void {
+  if (theme) document.documentElement.setAttribute('data-theme', theme);
+  else document.documentElement.removeAttribute('data-theme');
+}
+
+export const useApp = create<AppState>((set, get) => {
+  async function savePrefs(next: Prefs): Promise<void> {
+    stored = mergePrefs(stored, next);
+    set({ prefs: next });
+    await api().store.set(PREFS_KEY, JSON.stringify(stored));
+  }
+
+  return {
+    ready: false,
+    prefs: { userName: '', authorId: '', legacyAuthor: '', theme: '', vaultView: '' },
+    vaults: [],
+    view: 'home',
+    open: [],
+    subTab: {},
+    prefsOpen: false,
+    askName: null,
+    notices: [],
+
+    async load() {
+      const parsed = parsePrefs(await api().store.get(PREFS_KEY));
+      stored = parsed.stored;
+      applyTheme(parsed.prefs.theme);
+      if (parsed.changed) await savePrefs(parsed.prefs);
+      else set({ prefs: parsed.prefs });
+      /* every save from here on goes into this coach's own files */
+      await api().store.setAuthor(authorFile(parsed.prefs.userName, parsed.prefs.authorId));
+      await get().refreshVaults();
+      set({ ready: true, askName: parsed.prefs.userName ? null : 'first' });
+    },
+
+    openTool(id) {
+      const tool = toolById(id);
+      if (!tool?.ready) return;
+      const { open, subTab } = get();
+      set({
+        view: id,
+        open: open.includes(id) ? open : [...open, id],
+        subTab: subTab[id] ? subTab : { ...subTab, [id]: tool.tabs[0]!.id }
+      });
+    },
+
+    closeTool(id) {
+      const { open, view } = get();
+      const rest = open.filter((t) => t !== id);
+      set({ open: rest, view: view === id ? (rest[rest.length - 1] ?? 'home') : view });
+    },
+
+    goHome() {
+      set({ view: 'home' });
+    },
+
+    showSubTab(tool, tab) {
+      if (!toolById(tool)?.tabs.some((t) => t.id === tab)) return;
+      set({ subTab: { ...get().subTab, [tool]: tab } });
+    },
+
+    async setTheme(theme) {
+      applyTheme(theme);
+      await savePrefs({ ...get().prefs, theme });
+    },
+
+    async setName(raw) {
+      const name = raw.trim().slice(0, NAME_MAX);
+      if (!name) return false;
+      const prefs = get().prefs;
+      const first = !prefs.userName;
+      /* notes that predate authorship become this person's, once (Video Notes' rule) */
+      await savePrefs({ ...prefs, userName: name, legacyAuthor: prefs.legacyAuthor || name });
+      await api().store.setAuthor(authorFile(name, prefs.authorId));
+      set({ askName: null });
+      if (first) get().notify('Notes you add are signed ' + name + '.');
+      return true;
+    },
+
+    setPrefsOpen(open) {
+      set({ prefsOpen: open });
+    },
+
+    setAskName(mode) {
+      set({ askName: mode });
+    },
+
+    async refreshVaults() {
+      set({ vaults: await api().vaults.list() });
+    },
+
+    async addVault() {
+      const r = await api().vaults.add();
+      if (!r) return;
+      set({ vaults: r.list });
+      get().notify(r.added ? 'Added the vault “' + r.vault.name + '”.' : '“' + r.vault.name + '” is already on the list.');
+    },
+
+    async renameVault(id, name) {
+      set({ vaults: await api().vaults.rename(id, name) });
+    },
+
+    async forgetVault(id) {
+      const r = await api().vaults.remove(id);
+      set({ vaults: r.list });
+      if (r.ok && get().prefs.vaultView === id) await savePrefs({ ...get().prefs, vaultView: '' });
+    },
+
+    async makeDefault(id) {
+      set({ vaults: await api().vaults.setDefault(id) });
+    },
+
+    async viewVault(id) {
+      await savePrefs({ ...get().prefs, vaultView: id });
+      const v = get().vaults.find((x) => x.id === id);
+      if (!v) return;
+      /* Looking at one vault makes it where new sessions go, as in Video Notes - unless
+         it is read-only for you, when they keep going to the default. */
+      if (!v.writable) {
+        const def = get().vaults.find((x) => x.isDefault);
+        get().notify('“' + v.name + '” is read-only for you, so new sessions still go into “' + (def?.name ?? 'the default vault') + '”.');
+      } else if (!v.isDefault) {
+        await get().makeDefault(id);
+      }
+    },
+
+    notify(text) {
+      const id = ++noticeId;
+      set({ notices: [...get().notices, { id, text }] });
+      setTimeout(() => get().dismiss(id), 8000);
+    },
+
+    dismiss(id) {
+      set({ notices: get().notices.filter((n) => n.id !== id) });
+    }
+  };
+});
