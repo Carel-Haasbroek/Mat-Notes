@@ -209,3 +209,26 @@ export function colorValue(c: CanvasColor | undefined): string | undefined {
   if (PRESETS[c]) return PRESETS[c];
   return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c) ? c : undefined;
 }
+
+/*
+ * Mat Notes' extras, kept as extra keys Obsidian leaves alone (checked: it keeps them
+ * when it saves). Obsidian draws every box as a rectangle and every line solid.
+ */
+export const SHAPES = [
+  { id: 'rect', name: 'Box' },
+  { id: 'round', name: 'Rounded' },
+  { id: 'stadium', name: 'Pill' },
+  { id: 'diamond', name: 'Decision' },
+  { id: 'circle', name: 'Circle' },
+  { id: 'hexagon', name: 'Hexagon' }
+] as const;
+export type ShapeId = (typeof SHAPES)[number]['id'];
+export const shapeOf = (n: CanvasNode): ShapeId => (SHAPES.some((s) => s.id === n.shape) ? (n.shape as ShapeId) : 'round');
+
+export const LINE_STYLES = [
+  { id: 'solid', name: 'Solid' },
+  { id: 'dotted', name: 'Dotted' },
+  { id: 'thick', name: 'Thick' }
+] as const;
+export type LineStyle = (typeof LINE_STYLES)[number]['id'];
+export const lineOf = (e: CanvasEdge): LineStyle => (e.style === 'dotted' || e.style === 'thick' ? e.style : 'solid');
