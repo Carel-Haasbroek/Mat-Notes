@@ -1,0 +1,94 @@
+name: Release
+
+# Tagging a version on master is what ships it. Nothing here runs on an ordinary push,
+# so day-to-day commits cost no minutes and cannot publish anything by accident.
+# Adapted from Video Notes' workflow.
+on:
+  push:
+    tags:
+      - 'v*'
+  # so a tag made in the web UI, or a run that needs repeating, can be started by hand
+  workflow_dispatch:
+
+permissions:
+  contents: write # the default token is read-only; creating a Release needs write
+
+jobs:
+  windows:
+    # The NSIS installer can only be built on Windows. Public repos get unlimited minutes.
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      # electron-builder names every artifact from package.json's version, never from the
+      # tag, so a tag that disagrees with it would publish files named for another version.
+      # `npm version` keeps the two in step; this catches a tag made by hand.
+      - name: Must be a version tag that matches package.json
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            echo "This has to run on a tag, not on $GITHUB_REF_NAME."
+            echo "Actions -> Release -> Run workflow -> choose the tag in the dropdown."
+            exit 1
+          fi
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "tag $GITHUB_REF_NAME does not match package.json version $pkg"
+            exit 1
+          fi
+          echo "releasing $pkg"
+
+      - run: npm ci
+
+      - name: Type-check and unit tests
+        run: |
+          npm run typecheck
+          npm test
+
+      # Builds out/, then drives the real app through Playwright.
+      - name: App tests
+        run: npm run test:e2e
+
+      - name: Build the installer and the portable exe
+        run: npx electron-builder --publish never
+
+      # Uploaded by name, rather than by electron-builder's own publisher, which would
+      # also send latest.yml and a .blockmap that only an auto-updater reads.
+      # Re-runnable: a tag pushed from the web UI may already have a release.
+      - name: Publish the installer and the portable exe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          setup=(dist/*Setup*.exe)
+          portable=(dist/*portable*.exe)
+          if [ ${#setup[@]} -ne 1 ] || [ ${#portable[@]} -ne 1 ]; then
+            echo "expected exactly one installer and one portable exe. dist holds:"
+            ls -l dist/ || echo "  no dist folder at all - the build produced nothing"
+            exit 1
+          fi
+          ls -lh "${setup[0]}" "${portable[0]}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${setup[0]}" "${portable[0]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${setup[0]}" "${portable[0]}" \
+              --title "$GITHUB_REF_NAME" --generate-notes
+          fi
+
+      # A green run that published nothing is the failure worth catching.
+      - name: What was published
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json assets \
+            --jq '.assets[] | "  \(.name)  \(.size) bytes"' || echo "no release to read"
