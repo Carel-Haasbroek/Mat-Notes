@@ -22,6 +22,7 @@ import {
   type Shape,
   type TrashRow
 } from '@shared/notes';
+import { SUMMARY_PREFIX, safeFileName } from '@shared/backup';
 import { HOLD_MAX, HOLD_MIN, clampHold } from '@shared/prefs';
 import { entryName, fmt, relTime, siblingKey } from '@shared/sessions';
 import { canvasSize, drawShape, paintNote, pointAt, shapesThumb } from '../review/draw';
@@ -277,6 +278,7 @@ export function ReviewPage(props: { active: boolean }) {
     setPanelNoteId(null);
     setNotes([]);
     notesRef.current = [];
+    useSessions.getState().setNotes(key, []);
     setTrash([]);
     setWritable(true);
     const video = videoRef.current;
@@ -355,6 +357,7 @@ export function ReviewPage(props: { active: boolean }) {
       const list = parseNotes(raw).sort(byTime);
       notesRef.current = list;
       setNotes(list);
+      useSessions.getState().setNotes(key, list);
       setTrash(parseTrash(rawTrash));
       setWritable(canWrite !== false);
     })();
@@ -416,6 +419,7 @@ export function ReviewPage(props: { active: boolean }) {
     if (!k) return;
     notesRef.current = list;
     setNotes(list);
+    useSessions.getState().setNotes(k, list);
     const ok = await window.matNotes.store.set(k, JSON.stringify(list));
     if (!ok) {
       notify('Those notes could not be saved. ' + READ_ONLY + '.');
@@ -627,6 +631,59 @@ export function ReviewPage(props: { active: boolean }) {
     afterChange();
     notify(already ? 'That note was already back.' : 'Restored the note at ' + fmt(row.note.time) + '.');
   };
+
+  /* this session's notes as one file, in Video Notes' per-session export shape */
+  const exportSession = async () => {
+    if (!current || !notesRef.current.length) return notify('Nothing to export yet.');
+    const e = current.entry;
+    let summaryText = '';
+    try {
+      const raw = await window.matNotes.store.get(siblingKey(e.key, SUMMARY_PREFIX));
+      summaryText = raw ? ((JSON.parse(raw) as { text?: string }).text ?? '') : '';
+    } catch {
+      summaryText = '';
+    }
+    const payload = {
+      video: entryName(e),
+      summary: summaryText,
+      source: { kind: e.kind, videoId: e.videoId ?? null, url: e.url ?? null, fileName: e.fileName ?? null },
+      exported: new Date().toISOString(),
+      notes: notesRef.current
+    };
+    const file = await window.matNotes.files.saveText(safeFileName(entryName(e)) + '-notes', JSON.stringify(payload, null, 2), 'json');
+    if (file) notify('Saved ' + notesRef.current.length + ' notes to ' + file + '.');
+  };
+
+  const saveImage = async (n: Note) => {
+    if (!n.image || !current) return;
+    const file = await window.matNotes.files.saveImage(safeFileName(entryName(current.entry)) + ' ' + fmt(n.time).replace(/:/g, '-'), n.image);
+    if (file) notify('Saved the drawing to ' + file + '.');
+  };
+
+  /* an import added notes: read them again */
+  const reloadSeq = useSessions((st) => st.reloadSeq);
+  useEffect(() => {
+    if (!reloadSeq || !key) return;
+    void (async () => {
+      const list = parseNotes(await window.matNotes.store.get(key)).sort(byTime);
+      if (live.current.key !== key) return;
+      notesRef.current = list;
+      setNotes(list);
+      useSessions.getState().setNotes(key, list);
+      afterChange();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadSeq]);
+
+  /* another page asked to show a moment (the Summary tab's notes list) */
+  const jump = useSessions((st) => st.jump);
+  const jumped = useRef(0);
+  useEffect(() => {
+    if (!jump || jump.seq === jumped.current || !ready) return;
+    jumped.current = jump.seq;
+    jumpTo(jump.t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump, ready]);
 
   /* ---------- keyboard ---------- */
   useEffect(() => {
@@ -1004,6 +1061,10 @@ export function ReviewPage(props: { active: boolean }) {
           <span className={styles.panelTitle} data-testid="notes-heading">
             {notes.length ? 'Notes (' + notes.length + ')' : 'Notes'}
           </span>
+          <span className={styles.grow} />
+          <button type="button" className={styles.small} disabled={!notes.length} onClick={() => void exportSession()} title="Save this session's notes as a file" data-testid="export-session">
+            Export
+          </button>
         </header>
         <div className={styles.notesList} ref={listRef} data-testid="notes-list">
           {!notes.length && <div className={styles.noteEmpty}>No notes yet. Pause where you want, then click “Create Note” to draw on the frame and save it.</div>}
@@ -1048,6 +1109,9 @@ export function ReviewPage(props: { active: boolean }) {
               Delete
             </button>
             <span className={styles.grow} />
+            <button type="button" disabled={!lightbox.image} onClick={() => void saveImage(lightbox)} data-testid="save-image">
+              Save image
+            </button>
             <button type="button" onClick={() => setLightbox(null)}>
               Close
             </button>

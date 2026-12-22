@@ -710,6 +710,11 @@
   border-bottom: 1px solid var(--border);
 }
 
+.small {
+  padding: 5px 9px;
+  font-size: 0.78rem;
+}
+
 .panelTitle {
   font-size: 0.74rem;
   font-weight: 700;

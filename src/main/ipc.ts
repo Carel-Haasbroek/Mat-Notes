@@ -9,7 +9,9 @@
 import * as fs from 'node:fs';
 import * as https from 'node:https';
 import * as path from 'node:path';
-import { app, dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions } from 'electron';
+import { app, dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions } from 'electron';
+import { stamp, safeFileName } from '@shared/backup';
+import { VIDEO, ZIP_LIMIT, ZIP_MAX_FILES, listFiles, readZip, writeZip } from './zip.ts';
 import {
   Channels as C,
   RELEASES_API,
@@ -65,6 +67,27 @@ async function pick(win: BrowserWindow | null, options: OpenDialogOptions): Prom
   if (testPicks) return testPicks.shift() ?? null;
   const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
   return r.canceled || !r.filePaths.length ? null : (r.filePaths[0] ?? null);
+}
+
+/* A save dialog; app tests answer it from the same list as open dialogs. */
+async function saveTo(win: BrowserWindow | null, options: SaveDialogOptions): Promise<string | null> {
+  if (testPicks) return testPicks.shift() ?? null;
+  const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+  return r.canceled || !r.filePath ? null : r.filePath;
+}
+
+/* the largest backup file Import backup will read */
+const OPEN_TEXT_MAX = 512 * 1024 * 1024;
+
+/* What goes in a vault backup: everything in the vault folder except the app's own
+   scratch files and, unless asked for, video files. */
+function vaultFiles(root: string, name: string, includeVideos: boolean) {
+  return listFiles(root, safeFileName(name, 'Vault') + '/', (rel) => {
+    const base = rel.split('/').pop() ?? '';
+    if (base.endsWith('.part') || base.endsWith('.tmp') || base === 'desktop.ini' || base === 'Thumbs.db') return true;
+    if (base.startsWith('.~lock') || rel.startsWith('.git/') || rel === '.git') return true;
+    return !includeVideos && VIDEO.test(base);
+  });
 }
 
 function str(v: unknown): string {
@@ -143,6 +166,93 @@ export function registerIpc(s: Services): void {
     if (!v || !s.vaults.available(v)) return false;
     void shell.openPath(v.path);
     return true;
+  });
+
+  /* ---------- whole-vault backup ---------- */
+  ipcMain.handle(C.vaultBackupPlan, (_e, id: unknown) => {
+    const v = s.vaults.byId(str(id));
+    if (!v || !s.vaults.available(v)) return null;
+    const all = vaultFiles(v.path, v.name, true);
+    let bytes = 0;
+    let videos = 0;
+    let videoBytes = 0;
+    for (const f of all) {
+      const size = fs.statSync(f.abs).size;
+      if (VIDEO.test(f.name)) {
+        videos++;
+        videoBytes += size;
+      } else bytes += size;
+    }
+    return { name: v.name, files: all.length - videos, bytes, videos, videoBytes };
+  });
+
+  ipcMain.handle(C.vaultBackup, async (_e, id: unknown, withVideos: unknown) => {
+    const v = s.vaults.byId(str(id));
+    if (!v || !s.vaults.available(v)) return { ok: false, reason: 'That vault is not available.' };
+    const dir = await pick(s.window(), { title: 'Choose where to save the backup', properties: ['openDirectory', 'createDirectory'] });
+    if (!dir) return null;
+    const files = vaultFiles(v.path, v.name, withVideos === true);
+    const size = files.reduce((t, f) => t + fs.statSync(f.abs).size, 0);
+    if (size > ZIP_LIMIT || files.length > ZIP_MAX_FILES) {
+      return { ok: false, reason: 'That is more than one zip file can hold (4 GB or 65,535 files). Leave the videos out, or copy the vault folder instead.' };
+    }
+    /* never inside the vault itself, or the backup would try to hold itself */
+    const inside = path.relative(v.path, dir);
+    if (!inside.startsWith('..') && !path.isAbsolute(inside)) {
+      return { ok: false, reason: 'Choose a folder outside the vault, so the backup does not end up inside what it is backing up.' };
+    }
+    let target = path.join(dir, safeFileName(v.name, 'Vault') + ' backup ' + stamp() + '.zip');
+    for (let n = 2; fs.existsSync(target); n++) target = target.replace(/( \(\d+\))?\.zip$/, ' (' + n + ').zip');
+    try {
+      const r = await writeZip(target, files);
+      /* read back and checked before it is called done */
+      const back = readZip(target);
+      if (back.length !== files.length) throw new Error('the zip holds ' + back.length + ' files, not ' + files.length);
+      return { ok: true, path: target, files: r.files, bytes: r.bytes };
+    } catch (err) {
+      return { ok: false, reason: 'The backup could not be made: ' + String((err as Error).message || err) };
+    }
+  });
+
+  /* ---------- saving and opening files ---------- */
+  ipcMain.handle(C.fileSaveText, async (_e, name: unknown, text: unknown, kind: unknown) => {
+    const md = kind === 'md';
+    const file = await saveTo(s.window(), {
+      title: 'Save',
+      defaultPath: path.join(app.getPath('documents'), safeFileName(str(name), 'notes') + (md ? '.md' : '.json')),
+      filters: [md ? { name: 'Markdown', extensions: ['md'] } : { name: 'JSON', extensions: ['json'] }]
+    });
+    if (!file) return null;
+    fs.writeFileSync(file, str(text), 'utf8');
+    return file;
+  });
+
+  ipcMain.handle(C.fileSaveImage, async (_e, name: unknown, dataUrl: unknown) => {
+    const m = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(str(dataUrl));
+    if (!m) return null;
+    const ext = m[1] === 'png' ? 'png' : 'jpg';
+    const file = await saveTo(s.window(), {
+      title: 'Save the drawing',
+      defaultPath: path.join(app.getPath('pictures'), safeFileName(str(name), 'note') + '.' + ext),
+      filters: [{ name: ext === 'png' ? 'PNG image' : 'JPEG image', extensions: [ext] }]
+    });
+    if (!file) return null;
+    fs.writeFileSync(file, Buffer.from(m[2]!, 'base64'));
+    return file;
+  });
+
+  ipcMain.handle(C.fileOpenText, async () => {
+    const file = await pick(s.window(), {
+      title: 'Choose a backup file',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Backup', extensions: ['json'] },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    });
+    if (!file) return null;
+    if (fs.statSync(file).size > OPEN_TEXT_MAX) return null;
+    return { name: path.basename(file), text: fs.readFileSync(file, 'utf8') };
   });
 
   /* ---------- folders and sessions ---------- */

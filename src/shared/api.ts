@@ -76,6 +76,40 @@ export interface VaultsApi {
   setDefault(id: string): Promise<VaultInfo[]>;
   /** opens the vault's folder in Explorer */
   reveal(id: string): Promise<boolean>;
+  /** what a whole-vault backup would hold, before anything is written */
+  backupPlan(id: string): Promise<BackupPlan | null>;
+  /**
+   * Zips the whole vault into one dated file, in a folder the user chooses. Videos are
+   * left out unless asked for. null if the user cancelled the folder choice.
+   */
+  backup(id: string, includeVideos: boolean): Promise<BackupResult | null>;
+}
+
+export interface BackupPlan {
+  name: string;
+  files: number;
+  bytes: number;
+  /** video files in the vault (exported clips, mostly), offered separately */
+  videos: number;
+  videoBytes: number;
+}
+
+export interface BackupResult {
+  ok: boolean;
+  path?: string;
+  files?: number;
+  bytes?: number;
+  reason?: string;
+}
+
+/** Saving a file the user names, and reading one they pick. */
+export interface FilesApi {
+  /** asks where to save text; returns the path written, or null if cancelled */
+  saveText(defaultName: string, text: string, kind: 'json' | 'md'): Promise<string | null>;
+  /** saves a data: URL image (a note's drawing) */
+  saveImage(defaultName: string, dataUrl: string): Promise<string | null>;
+  /** asks for a file and reads it as text; null if cancelled */
+  openText(kind: 'json'): Promise<{ name: string; text: string } | null>;
 }
 
 /** Folders are real directories in a vault's Sessions folder, as 'a/b' paths. */
@@ -120,6 +154,7 @@ export interface MatNotesApi {
   folders: FoldersApi;
   sessions: SessionsApi;
   video: VideoApi;
+  files: FilesApi;
 }
 
 /** IPC channel names, kept in one place so main and preload cannot drift apart. */
@@ -153,7 +188,12 @@ export const Channels = {
   sessionTrash: 'session:trash',
 
   videoOpen: 'video:open',
-  videoStat: 'video:stat'
+  videoStat: 'video:stat',
+  vaultBackupPlan: 'vault:backupPlan',
+  vaultBackup: 'vault:backup',
+  fileSaveText: 'file:saveText',
+  fileSaveImage: 'file:saveImage',
+  fileOpenText: 'file:openText'
 } as const;
 
 /** The folder inside a vault that holds sessions; Systems/ (phase 2) sits beside it. */

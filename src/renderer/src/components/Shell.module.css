@@ -543,3 +543,19 @@
   border-color: var(--accent-2);
   box-shadow: var(--glow-2), 0 8px 30px rgba(0, 0, 0, 0.5);
 }
+
+.backupRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.check {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: 10px;
+  color: var(--text);
+}
