@@ -4,12 +4,14 @@ import {
   isNoteList,
   mergeLibraryEntries,
   mergeNoteLists,
+  newAngles,
   newClips,
   parseBackup,
   plural,
   restoreKey,
   restoreSummary,
   stamp,
+  type AngleRecord,
   type Clip,
   type Summary
 } from '@shared/backup';
@@ -39,13 +41,14 @@ export async function exportAll(): Promise<void> {
   const rows = await Promise.all(keys.map(async (key) => ({ key, value: await store().get(key) })));
   const library = parseLibrary(await store().get(LIB_KEY));
   const out = buildBackup(rows, library, vaults);
-  if (!out.notes && !out.summaries && !out.clips) return notify('There is nothing to back up yet.');
+  if (!out.notes && !out.summaries && !out.clips && !out.angles) return notify('There is nothing to back up yet.');
   const file = await window.matNotes.files.saveText('mat-notes-backup-' + stamp(), JSON.stringify(out.backup), 'json');
   if (!file) return;
   const bits: string[] = [];
   if (out.notes) bits.push(plural(out.notes, 'note', 'notes') + ' across ' + plural(out.sessions, 'session', 'sessions'));
   if (out.summaries) bits.push(plural(out.summaries, 'summary', 'summaries'));
   if (out.clips) bits.push(plural(out.clips, 'clip', 'clips'));
+  if (out.angles) bits.push(plural(out.angles, 'camera angle', 'camera angles'));
   notify('Saved ' + bits.join(' and ') + ' to ' + file + '.');
 }
 
@@ -103,6 +106,16 @@ export async function importBackup(): Promise<void> {
     clipsAdded += fresh.length;
     await put(k, { clips: fresh });
   }
+  let anglesAdded = 0;
+  for (const [payloadKey, incoming] of Object.entries(data.angles ?? {})) {
+    if (!Array.isArray(incoming) || !incoming.length) continue;
+    const k = keyFor(payloadKey);
+    const have = (parse(await store().get(k)) as { angles?: AngleRecord[] } | null)?.angles ?? [];
+    const fresh = newAngles(have, incoming);
+    if (!fresh.length) continue;
+    anglesAdded += fresh.length;
+    await put(k, { angles: [...have, ...fresh] });
+  }
   const library = parseLibrary(await store().get(LIB_KEY));
   await put(LIB_KEY, mergeLibraryEntries(library, data.library, keyFor));
   await useSessions.getState().load();
@@ -113,6 +126,7 @@ export async function importBackup(): Promise<void> {
   if (commentsAdded) bits.push(plural(commentsAdded, 'comment', 'comments') + ' on notes you already had');
   if (summariesAdded) bits.push(plural(summariesAdded, 'summary', 'summaries'));
   if (clipsAdded) bits.push(plural(clipsAdded, 'clip', 'clips'));
+  if (anglesAdded) bits.push(plural(anglesAdded, 'camera angle', 'camera angles'));
   let msg = bits.length ? 'Restored ' + bits.join(' and ') + '. Nothing was removed.' : 'Everything in that backup was already here, so nothing was added.';
   if (summariesKept) msg += ' ' + plural(summariesKept, 'summary was', 'summaries were') + ' left alone because there was text there already.';
   if (failed.length) msg += ' ' + plural(failed.length, 'record', 'records') + ' could not be saved: is a vault read-only?';

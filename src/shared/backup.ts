@@ -10,6 +10,13 @@ import { LIB_KEY, innerOf, vaultOf, withVault, type LibraryEntry } from './sessi
 export const BACKUP_FORMAT = 'video-notes-backup';
 export const SUMMARY_PREFIX = 'vnotes:summary:';
 export const CLIPS_PREFIX = 'vnotes:clips:';
+export const ANGLES_PREFIX = 'vnotes:angles:';
+
+/** a session's camera angles, as a backup carries them (Mat Notes only) */
+export interface AngleRecord {
+  id: string;
+  [other: string]: unknown;
+}
 
 export interface Summary {
   text: string;
@@ -34,6 +41,8 @@ export interface Backup {
   videos: Record<string, Note[]>;
   summaries: Record<string, Summary>;
   clips: Record<string, Clip[]>;
+  /** Mat Notes' synced angles; Video Notes ignores the field */
+  angles?: Record<string, AngleRecord[]>;
 }
 
 export function isNoteList(v: unknown): v is Note[] {
@@ -69,10 +78,12 @@ export function buildBackup(
   library: LibraryEntry[],
   vaults: { id: string; name: string }[],
   now = new Date()
-): { backup: Backup; notes: number; sessions: number; summaries: number; clips: number } {
+): { backup: Backup; notes: number; sessions: number; summaries: number; clips: number; angles: number } {
   const videos: Record<string, Note[]> = {};
   const summaries: Record<string, Summary> = {};
   const clips: Record<string, Clip[]> = {};
+  const angles: Record<string, AngleRecord[]> = {};
+  let angleCount = 0;
   let notes = 0;
   let clipCount = 0;
   for (const r of rows) {
@@ -81,6 +92,12 @@ export function buildBackup(
     if (inner.startsWith(SUMMARY_PREFIX)) {
       const s = v as Summary | null;
       if (s && typeof s.text === 'string' && s.text.trim()) summaries[r.key] = s;
+    } else if (inner.startsWith(ANGLES_PREFIX)) {
+      const list = (v as { angles?: AngleRecord[] } | null)?.angles;
+      if (Array.isArray(list) && list.length) {
+        angles[r.key] = list;
+        angleCount += list.length;
+      }
     } else if (inner.startsWith(CLIPS_PREFIX)) {
       const list = (v as { clips?: Clip[] } | null)?.clips;
       if (Array.isArray(list) && list.length) {
@@ -106,12 +123,14 @@ export function buildBackup(
       library: lib,
       videos,
       summaries,
-      clips
+      clips,
+      angles
     },
     notes,
     sessions: Object.keys(videos).length,
     summaries: Object.keys(summaries).length,
-    clips: clipCount
+    clips: clipCount,
+    angles: angleCount
   };
 }
 
@@ -126,7 +145,8 @@ export function parseBackup(text: string): Backup | null {
     library: Array.isArray(v.library) ? v.library : [],
     videos: v.videos,
     summaries: v.summaries && typeof v.summaries === 'object' ? v.summaries : {},
-    clips: v.clips && typeof v.clips === 'object' ? v.clips : {}
+    clips: v.clips && typeof v.clips === 'object' ? v.clips : {},
+    angles: v.angles && typeof v.angles === 'object' ? v.angles : {}
   };
 }
 
@@ -192,6 +212,12 @@ export function restoreSummary(existing: Summary | null, incoming: Summary): 'ad
 export function newClips(existing: Clip[], incoming: Clip[]): Clip[] {
   const have = new Set(existing.map((c) => c.id));
   return incoming.filter((c) => c && c.id && typeof c.start === 'number' && typeof c.end === 'number' && !have.has(c.id)).map(plainClip);
+}
+
+/* Angles the backup has that this session does not, by id. */
+export function newAngles<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
+  const have = new Set(existing.map((a) => a.id));
+  return incoming.filter((a) => a && typeof a.id === 'string' && !have.has(a.id));
 }
 
 /* The index with the backup's sessions this one lacks, newest first; none dropped. */

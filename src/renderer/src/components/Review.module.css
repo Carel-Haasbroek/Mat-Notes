@@ -22,6 +22,8 @@
   gap: 12px;
   min-width: 0;
   min-height: 0;
+  /* the angles panel can make the column taller than the window */
+  overflow-y: auto;
 }
 
 .titleRow {
@@ -63,7 +65,7 @@
    fit itself against both axes without distorting (which would misplace drawings) */
 .stageVideo {
   flex: 1;
-  min-height: 180px;
+  min-height: 300px;
   container-type: size;
   display: flex;
   align-items: center;
@@ -72,18 +74,26 @@
 
 .videoWrap {
   position: relative;
+  z-index: 1;
   --note-h: max(20%, 68px);
   width: min(100cqw, calc(100cqh * var(--ar, 1.7778)));
   aspect-ratio: var(--ar, 1.7778);
-  background: #000;
+  /* the picture is in the layer beneath; this box holds the drawing and controls */
+  background: transparent;
+  pointer-events: none;
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--border);
   box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.1), 0 10px 34px rgba(0, 0, 0, 0.5);
 }
 
-/* holds the video and the canvas, so both turn together */
+.videoWrap > * {
+  pointer-events: auto;
+}
+
+/* holds the canvas, turned like the large angle's picture beneath it */
 .rotor {
+  pointer-events: none !important;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -132,6 +142,7 @@
 
 .canvas[data-mode='draw'] {
   display: block;
+  pointer-events: auto;
 }
 
 /* ---------- floating controls ---------- */
@@ -938,4 +949,282 @@
   font-size: 0.72rem;
   color: var(--text-dim);
   margin-top: 2px;
+}
+
+/* ---------- camera angles ---------- */
+.angleArea {
+  position: relative;
+  /* grows into the space there is, never smaller than the video and its tiles */
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stageVideo[data-layout='side'] {
+  gap: 12px;
+}
+
+.stageVideo[data-layout='side'] .videoWrap {
+  width: min(calc(50cqw - 6px), calc(100cqh * var(--ar, 1.7778)));
+}
+
+.sideWrap {
+  position: relative;
+  z-index: 1;
+  width: min(calc(50cqw - 6px), calc(100cqh * var(--ar, 1.7778)));
+  aspect-ratio: var(--ar, 1.7778);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+
+.sideSwap {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 9px;
+  font-size: 0.75rem;
+  pointer-events: auto;
+  opacity: 0.85;
+}
+
+/* every picture, absolutely placed over its box; clicks go to the boxes */
+.angleLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.slot {
+  position: absolute;
+  display: none;
+  overflow: hidden;
+  background: #000;
+  border-radius: 6px;
+}
+
+.slot[data-big='true'] {
+  border-radius: var(--radius);
+  pointer-events: auto;
+}
+
+.spin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+}
+
+.spin video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.ytFill {
+  position: absolute;
+  inset: 0;
+}
+
+.ytFill iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.slotState {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.tiles {
+  display: flex;
+  gap: 10px;
+  flex: none;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.tile {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tile:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.tileBox {
+  width: 136px;
+  height: 76px;
+  border-radius: 6px;
+  outline: 1px solid var(--border);
+}
+
+.tile:hover:not(:disabled) .tileBox {
+  outline: 2px solid var(--accent-2);
+}
+
+.tileLabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.tileNote {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  min-height: 1em;
+}
+
+.anglesPanel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+}
+
+.anglesHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.anglesHead h3 {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+
+.segmented {
+  display: inline-flex;
+}
+
+.segmented button {
+  padding: 5px 10px;
+  font-size: 0.78rem;
+  border-radius: 0;
+}
+
+.segmented button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.segmented button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.segmented .selected,
+.small.selected {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+}
+
+.angleAdd,
+.lineUp {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.angleYt {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.angleYt input {
+  flex: 1;
+  min-width: 0;
+}
+
+.hintText {
+  color: var(--text-dim);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  flex: 1;
+  min-width: 200px;
+}
+
+.angleRows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.angleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.83rem;
+}
+
+.angleName {
+  width: 140px;
+  font-weight: 600;
+}
+
+input.angleName {
+  padding: 4px 7px;
+}
+
+.angleSrc {
+  flex: 1;
+  min-width: 140px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.angleOffset {
+  color: var(--accent);
+  min-width: 64px;
+  text-align: right;
+}
+
+.angleTools {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.angleClock {
+  color: var(--accent-2);
+  min-width: 46px;
 }

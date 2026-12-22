@@ -32,5 +32,8 @@
     "src/preload/**/*",
     "src/shared/**/*",
     "tests/**/*"
+  ],
+  "exclude": [
+    "tests/unit/synced.test.ts"
   ]
 }

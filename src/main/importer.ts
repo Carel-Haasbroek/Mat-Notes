@@ -54,7 +54,7 @@ export interface ImportReport extends ImportCheck {
 }
 
 const SUFFIX = ' (from Video Notes)';
-const SESSION_FILE = /^(session\.json|(notes|deleted|summary|trash|clips)(\..+)?\.(json|md))$/i;
+const SESSION_FILE = /^(session\.json|(notes|deleted|summary|trash|clips|angles)(\..+)?\.(json|md))$/i;
 const SUMMARY_META = /\.meta\.json$/i;
 const LIBRARY = /^library(\..+)?\.json$/i;
 
