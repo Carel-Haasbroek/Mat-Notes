@@ -1,0 +1,35 @@
+/*
+ * The default look, Neo retro, as Video Notes 1.1.0 ships it. Milestone 3 brings the
+ * other seven themes across as alternative sets of these same variables.
+ */
+:root {
+  --bg: #171326;
+  --panel: #1f1a35;
+  --panel-2: #2a2445;
+  --border: #40376a;
+  --border-lit: #5e538e;
+  --text: #e3def1;
+  --text-dim: #a9a1c8;
+  --accent: #e8689f;
+  --accent-rgb: 232, 104, 159;
+  --accent-dim: rgba(var(--accent-rgb), 0.16);
+  --glow: 0 0 12px rgba(var(--accent-rgb), 0.24);
+  --radius: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    sans-serif;
+}

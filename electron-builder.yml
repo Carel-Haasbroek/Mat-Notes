@@ -1,0 +1,32 @@
+# Packaging for Windows: an NSIS installer and a single portable exe.
+# The release workflow uploads exactly these two files; see .github/workflows/release.yml.
+appId: com.matnotes.app
+productName: Mat Notes
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: Mat Notes
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  artifactName: Mat Notes Setup ${version}.exe
+portable:
+  artifactName: MatNotes-${version}-portable.exe
+publish:
+  provider: github
+  owner: Carel-Haasbroek
+  repo: Mat-Notes
+  releaseType: release

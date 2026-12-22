@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+import { launch, type Running } from './app';
+
+let run: Running;
+
+test.beforeEach(async () => {
+  run = await launch();
+});
+
+test.afterEach(async () => {
+  await run.close();
+});
+
+test('opens one window titled Mat Notes', async () => {
+  await expect(run.window).toHaveTitle('Mat Notes');
+  expect(run.app.windows()).toHaveLength(1);
+});
+
+test('shows the version from the main process', async () => {
+  const version = await run.app.evaluate(({ app }) => app.getVersion());
+  await expect(run.window.getByTestId('version')).toHaveText(`v${version}`);
+});
+
+test('the home screen lists the three tools, all marked coming', async () => {
+  for (const id of ['review', 'recap', 'editor']) {
+    const tile = run.window.getByTestId(`tool-${id}`);
+    await expect(tile).toBeVisible();
+    await expect(tile).toBeDisabled();
+    await expect(tile).toContainText('Coming');
+  }
+});
+
+test('uses the test data folder, never the real one', async () => {
+  const userData = await run.app.evaluate(({ app }) => app.getPath('userData'));
+  expect(userData).toBe(run.userData);
+});
+
+test('the window cannot reach Node or Electron directly', async () => {
+  /* runs inside the page; written against globalThis since these tests type-check as Node */
+  const exposed = await run.window.evaluate(() => {
+    const page = globalThis as unknown as Record<string, unknown>;
+    return {
+      require: typeof page.require,
+      process: typeof page.process,
+      bridge: Object.keys(page.matNotes as object)
+    };
+  });
+  expect(exposed.require).toBe('undefined');
+  expect(exposed.process).toBe('undefined');
+  expect(exposed.bridge).toEqual(['appInfo']);
+});
