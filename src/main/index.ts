@@ -1,6 +1,11 @@
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
-import { Channels, type AppInfo } from '@shared/api';
+import { app, BrowserWindow, shell } from 'electron';
+import { SESSIONS_DIR } from '@shared/api';
+import { registerIpc } from './ipc.ts';
+import { createServer, rendererFiles, type MediaServer } from './storage/server.ts';
+import { Vaults } from './storage/vaults.ts';
+import { VaultStore } from './storage/vaultstore.ts';
 
 /*
  * Mat Notes keeps its own data folder (%APPDATA%\mat-notes), never Video Notes'.
@@ -22,6 +27,8 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let media: MediaServer | null = null;
+let port = 0;
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -49,25 +56,19 @@ function createWindow(): void {
     return { action: 'deny' };
   });
 
-  /* electron-vite sets this while `npm run dev` is running, for hot reload. */
+  /* electron-vite sets this while `npm run dev` is running, for hot reload. Otherwise
+     the window comes from the local server rather than file://: YouTube refuses to
+     embed into a page with no origin, and http://127.0.0.1 gives it one. */
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (!app.isPackaged && devUrl) {
     void mainWindow.loadURL(devUrl);
   } else {
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+    void mainWindow.loadURL('http://127.0.0.1:' + port + '/');
   }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
-}
-
-function registerIpc(): void {
-  ipcMain.handle(Channels.appInfo, (): AppInfo => ({
-    name: app.getName(),
-    version: app.getVersion(),
-    packaged: app.isPackaged
-  }));
 }
 
 app.on('second-instance', () => {
@@ -76,11 +77,29 @@ app.on('second-instance', () => {
   mainWindow.focus();
 });
 
-app.whenReady().then(() => {
-  registerIpc();
+app.whenReady().then(async () => {
+  /*
+   * The vault list is this machine's, in userData. On a first run the first vault is a
+   * folder in userData too, so there is always somewhere to save; shared folders are
+   * added beside it. Each vault keeps its sessions in its Sessions folder.
+   */
+  const userData = app.getPath('userData');
+  const firstVault = join(userData, 'Notes');
+  mkdirSync(firstVault, { recursive: true });
+  const vaults = new Vaults(userData, firstVault);
+  const store = new VaultStore(vaults, join(userData, 'prefs.json'), SESSIONS_DIR);
+
+  media = createServer({ root: join(__dirname, '../renderer'), index: 'index.html', isServable: rendererFiles });
+  port = await media.listen();
+
+  registerIpc({ vaults, store, media, port: () => port, window: () => mainWindow });
+  for (const v of vaults.list()) {
+    console.log('[vault] ' + v.name + '  ' + v.path + (v.available ? '' : '  (NOT FOUND)') + (v.isDefault ? '  [default]' : ''));
+  }
   createWindow();
 });
 
 app.on('window-all-closed', () => {
+  media?.server.close();
   app.quit();
 });

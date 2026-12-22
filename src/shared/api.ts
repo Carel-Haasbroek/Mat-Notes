@@ -14,11 +14,171 @@ export interface AppInfo {
   packaged: boolean;
 }
 
+/** A vault as the window sees it: where it is and what can be done with it right now. */
+export interface VaultInfo {
+  id: string;
+  name: string;
+  path: string;
+  /** the folder is there (a Drive folder may not have synced, a drive may be unplugged) */
+  available: boolean;
+  /** this coach can save into it (a folder shared as Viewer reads but never writes) */
+  writable: boolean;
+  /** where a new session goes */
+  isDefault: boolean;
+  /** how many sessions its library lists */
+  sessions: number;
+}
+
+/** A video file the user chose, ready to play from the local server. */
+export interface VideoFile {
+  path: string;
+  name: string;
+  size: number;
+  /** http://127.0.0.1:<port>/media?p=... ; seeking works, since it streams by range */
+  url: string;
+}
+
+export interface MoveResult {
+  ok: boolean;
+  /** the session's key in its new vault */
+  key?: string;
+  /** why not: 'same', 'unavailable', 'exists', 'duplicates', 'missing', or a message */
+  reason?: string;
+}
+
+export interface UpdateInfo {
+  latest: string;
+  url: string;
+}
+
+/*
+ * Storage is a key/value store of strings, the same contract Video Notes' window had:
+ * the main process decides which vault and which file a key lives in, and the window
+ * never sees a path. Keys look like `vault:v2|vnotes:<session>`; see vaultstore.ts.
+ */
+export interface StoreApi {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<boolean>;
+  keys(): Promise<string[]>;
+  /** removes a session's notes for good; the window confirms first, this does not */
+  delete(key: string): Promise<boolean>;
+  /** who is writing: every save goes into this coach's own files */
+  setAuthor(author: string): Promise<boolean>;
+}
+
+export interface VaultsApi {
+  list(): Promise<VaultInfo[]>;
+  /** asks for a folder; null if the user cancelled */
+  add(): Promise<{ vault: { id: string; name: string; path: string }; added: boolean; list: VaultInfo[] } | null>;
+  rename(id: string, name: string): Promise<VaultInfo[]>;
+  /** forgets the vault; its folder is left exactly where it is */
+  remove(id: string): Promise<{ ok: boolean; list: VaultInfo[] }>;
+  setDefault(id: string): Promise<VaultInfo[]>;
+  /** opens the vault's folder in Explorer */
+  reveal(id: string): Promise<boolean>;
+}
+
+/** Folders are real directories in a vault's Sessions folder, as 'a/b' paths. */
+export interface FoldersApi {
+  list(vaultId: string): Promise<string[]>;
+  /** each folder, with whether this coach can write into it */
+  access(vaultId: string): Promise<Record<string, boolean>>;
+  create(vaultId: string, rel: string): Promise<boolean>;
+  rename(vaultId: string, from: string, to: string): Promise<boolean>;
+  /** only an empty folder: removing a folder never deletes notes */
+  remove(vaultId: string, rel: string): Promise<boolean>;
+}
+
+export interface SessionsApi {
+  /** into a folder of the same vault ('' for the top) */
+  move(key: string, groupPath: string): Promise<boolean>;
+  /** into another vault, copied and checked before the original goes */
+  toVault(key: string, vaultId: string, groupPath: string): Promise<MoveResult>;
+  writable(key: string): Promise<boolean>;
+}
+
+export interface VideoApi {
+  /** asks for a video file; null if the user cancelled */
+  open(): Promise<VideoFile | null>;
+  /** a file the window already knows of, e.g. from a saved session; null if it has gone */
+  stat(path: string): Promise<VideoFile | null>;
+}
+
 export interface MatNotesApi {
   appInfo(): Promise<AppInfo>;
+  /** the newest release on GitHub, or null if it could not be checked */
+  checkUpdate(): Promise<UpdateInfo | null>;
+  /** opens an http(s) link in the user's browser */
+  openExternal(url: string): Promise<boolean>;
+  store: StoreApi;
+  vaults: VaultsApi;
+  folders: FoldersApi;
+  sessions: SessionsApi;
+  video: VideoApi;
 }
 
 /** IPC channel names, kept in one place so main and preload cannot drift apart. */
 export const Channels = {
-  appInfo: 'app:info'
+  appInfo: 'app:info',
+  checkUpdate: 'app:checkUpdate',
+  openExternal: 'app:openExternal',
+
+  storeGet: 'store:get',
+  storeSet: 'store:set',
+  storeKeys: 'store:keys',
+  storeDelete: 'store:delete',
+  storeAuthor: 'store:author',
+
+  vaultList: 'vault:list',
+  vaultAdd: 'vault:add',
+  vaultRename: 'vault:rename',
+  vaultRemove: 'vault:remove',
+  vaultDefault: 'vault:default',
+  vaultReveal: 'vault:reveal',
+
+  folderList: 'folder:list',
+  folderAccess: 'folder:access',
+  folderCreate: 'folder:create',
+  folderRename: 'folder:rename',
+  folderRemove: 'folder:remove',
+
+  sessionMove: 'session:move',
+  sessionToVault: 'session:toVault',
+  sessionWritable: 'session:writable',
+
+  videoOpen: 'video:open',
+  videoStat: 'video:stat'
 } as const;
+
+/** The folder inside a vault that holds sessions; Systems/ (phase 2) sits beside it. */
+export const SESSIONS_DIR = 'Sessions';
+
+/** Where releases are published, for the update check. */
+export const RELEASES_API = 'https://api.github.com/repos/Carel-Haasbroek/Mat-Notes/releases/latest';
+
+/*
+ * Reads GitHub's "latest release" answer. Pure, so it is tested without the network:
+ * anything that is not a usable release is null, never an error.
+ */
+export function parseRelease(body: string): UpdateInfo | null {
+  try {
+    const rel = JSON.parse(body) as { tag_name?: unknown; html_url?: unknown };
+    if (typeof rel.tag_name !== 'string' || typeof rel.html_url !== 'string') return null;
+    if (!/^https:\/\/github\.com\//.test(rel.html_url)) return null;
+    return { latest: rel.tag_name.replace(/^v/, ''), url: rel.html_url };
+  } catch {
+    return null;
+  }
+}
+
+/** true when `latest` is a newer version than `current` (both "1.2.3"). */
+export function isNewer(latest: string, current: string): boolean {
+  const a = latest.split('.').map((n) => parseInt(n, 10) || 0);
+  const b = current.split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
