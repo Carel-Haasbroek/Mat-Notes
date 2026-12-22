@@ -145,6 +145,21 @@ class VaultStore {
     return store ? store.moveSession(inner, groupPath) : false;
   }
 
+  /* What deleting a session would remove, and how to finish once it has gone. */
+  deletePlan(key: string): { items: string[]; finish: () => void } | null {
+    const { id, inner } = this.route(key);
+    const store = this.storeFor(id);
+    if (!store) return null;
+    const plan = store.deletePlan(inner);
+    return {
+      items: plan.items,
+      finish: () => {
+        if (plan.whole) store.forgetSession(inner);
+        else store.rescan();
+      }
+    };
+  }
+
   /* ---------- folders ---------- */
   /* Straight through to the vault that owns them; the paths are that vault's own. */
   folders(id: any): any { const s = this.storeFor(id); return s ? s.folders() : []; }

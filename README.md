@@ -27,7 +27,7 @@ npm run check        # all three
 
 App tests point the app's data folder at a fresh temporary directory
 (`MAT_NOTES_USER_DATA`), so they never touch real settings or notes. File dialogs are
-answered from `MAT_NOTES_TEST_PICK` in a source build; a packaged app ignores it.
+answered from `MAT_NOTES_TEST_PICK` in a source build; a packaged app ignores it. Deleting a session sends its notes to the Recycle Bin; under test, `MAT_NOTES_TEST_TRASH` names a folder to use instead, and a packaged app ignores that too.
 
 ## Layout
 

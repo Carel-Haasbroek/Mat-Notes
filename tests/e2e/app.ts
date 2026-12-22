@@ -22,6 +22,8 @@ export interface LaunchOptions {
   picks?: string[];
   /** start as on a first run, with no name yet; otherwise a test coach is already named */
   fresh?: boolean;
+  /** more environment for the app, e.g. MAT_NOTES_TEST_TRASH */
+  env?: Record<string, string>;
 }
 
 /** The coach every test runs as, unless it asks for a first run. */
@@ -39,7 +41,8 @@ export async function launch(opts: LaunchOptions = {}): Promise<Running> {
     env: {
       ...process.env,
       MAT_NOTES_USER_DATA: userData,
-      ...(opts.picks ? { MAT_NOTES_TEST_PICK: JSON.stringify(opts.picks) } : {})
+      ...(opts.picks ? { MAT_NOTES_TEST_PICK: JSON.stringify(opts.picks) } : {}),
+      ...opts.env
     }
   });
   const window = await app.firstWindow();

@@ -36,7 +36,8 @@ const api: MatNotesApi = {
   sessions: {
     move: (key, groupPath) => call(C.sessionMove, key, groupPath),
     toVault: (key, vaultId, groupPath) => call(C.sessionToVault, key, vaultId, groupPath),
-    writable: (key) => call(C.sessionWritable, key)
+    writable: (key) => call(C.sessionWritable, key),
+    trash: (key) => call(C.sessionTrash, key)
   },
   video: {
     open: () => call(C.videoOpen),

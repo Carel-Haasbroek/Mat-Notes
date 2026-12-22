@@ -48,6 +48,19 @@ const testPicks: string[] | null = (() => {
   }
 })();
 
+/*
+ * Where a deleted session's files go: the Recycle Bin. App tests set MAT_NOTES_TEST_TRASH
+ * to a folder instead, so a test run never fills anyone's real Recycle Bin; a packaged
+ * app ignores it.
+ */
+const testTrash: string | null = !app.isPackaged && process.env.MAT_NOTES_TEST_TRASH ? process.env.MAT_NOTES_TEST_TRASH : null;
+
+async function toTrash(item: string): Promise<void> {
+  if (!testTrash) return shell.trashItem(item);
+  fs.mkdirSync(testTrash, { recursive: true });
+  fs.renameSync(item, path.join(testTrash, Date.now() + '-' + path.basename(item)));
+}
+
 async function pick(win: BrowserWindow | null, options: OpenDialogOptions): Promise<string | null> {
   if (testPicks) return testPicks.shift() ?? null;
   const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
@@ -145,6 +158,21 @@ export function registerIpc(s: Services): void {
     s.store.moveSessionToVault(str(key), str(to), str(group))
   );
   ipcMain.handle(C.sessionWritable, (_e, key: unknown) => s.store.sessionWritable(str(key)));
+  /* One at a time, stopping at the first that fails: whatever already went is in the
+     Recycle Bin, and the session stays listed so nothing looks gone that is not. */
+  ipcMain.handle(C.sessionTrash, async (_e, key: unknown) => {
+    const plan = s.store.deletePlan(str(key));
+    if (!plan) return { ok: false, reason: 'The vault is not available.' };
+    for (const item of plan.items) {
+      try {
+        await toTrash(item);
+      } catch (err) {
+        return { ok: false, reason: 'Could not move ' + path.basename(item) + ' to the Recycle Bin: ' + String((err as Error).message || err) };
+      }
+    }
+    plan.finish();
+    return { ok: true };
+  });
 
   /* ---------- videos ---------- */
   ipcMain.handle(C.videoOpen, async () => {
