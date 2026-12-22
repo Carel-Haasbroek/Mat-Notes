@@ -9,6 +9,20 @@ files:
   - out/**
   - package.json
   - '!**/*.map'
+# the programs the Video editor runs to download and cut video, pinned in build/tools.json;
+# `npm run tools` fetches them into build/tools (the release workflow does this)
+extraResources:
+  - from: build/tools
+    to: tools
+    filter:
+      - yt-dlp.exe
+      - qjs.exe
+      - ffmpeg.exe
+      - FFMPEG-LICENSE.txt
+  - from: build/tools.json
+    to: tools/tools.json
+  - from: THIRD-PARTY-NOTICES.md
+    to: tools/THIRD-PARTY-NOTICES.md
 win:
   icon: build/icon.ico
   target:

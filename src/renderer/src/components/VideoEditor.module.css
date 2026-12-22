@@ -1,0 +1,367 @@
+/* The Video editor: Clips (player, marks, list, edits) and Download. */
+
+.clipsPage {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 30%);
+  gap: 14px;
+  padding: 14px 18px;
+  box-sizing: border-box;
+}
+
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.toolbar,
+.row,
+.marks,
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.title {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.dim {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.grow {
+  flex: 1;
+}
+
+.stage {
+  position: relative;
+  flex: 1 0 260px;
+  min-height: 260px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #000;
+  overflow: hidden;
+}
+
+.video {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+  background: #000;
+}
+
+.missing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+  margin: 0;
+}
+
+.transport .time {
+  font-variant-numeric: tabular-nums;
+  min-width: 110px;
+}
+
+.scrub {
+  position: relative;
+  flex: 1;
+  min-width: 160px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--border);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.span {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 3px;
+  background: rgba(var(--border-lit-rgb, 111, 207, 200), 0.35);
+}
+
+.spanOn {
+  background: var(--accent-2);
+}
+
+.mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+}
+
+.head {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-left: -1px;
+  background: var(--text);
+  border-radius: 2px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.panelHead > :nth-child(2) {
+  flex: 1;
+}
+
+.label {
+  width: 64px;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.sideHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.sideHead h3 {
+  margin: 0;
+}
+
+.clipList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.clipRow {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clipOn {
+  border-color: var(--accent-2);
+}
+
+.clipName {
+  width: 100%;
+  box-sizing: border-box;
+  font-weight: 600;
+}
+
+.clipButtons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.clipButtons button,
+.done button {
+  padding: 3px 8px;
+  font-size: 0.8rem;
+}
+
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.08));
+  overflow: hidden;
+  min-width: 80px;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-2);
+  transition: width 0.15s;
+}
+
+.error {
+  color: var(--danger);
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.done > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.placeBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.placeBox .dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+/* the crop box, drawn over the turned picture */
+.cropFrame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cropBox {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent-2);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--accent-2);
+  border-radius: 3px;
+}
+
+.nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+
+.empty {
+  margin: 40px auto;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0 18px;
+}
+
+.empty p {
+  color: var(--text-dim);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Download */
+.downloadPage {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+}
+
+.downloadPage h3 {
+  margin: 0;
+}
+
+.link {
+  flex: 1;
+  min-width: 280px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.card .dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 520px;
+  white-space: nowrap;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}

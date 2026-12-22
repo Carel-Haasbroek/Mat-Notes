@@ -13,7 +13,8 @@
     "test:e2e": "electron-vite build && playwright test",
     "check": "npm run typecheck && npm test && npm run test:e2e",
     "dist": "electron-vite build && electron-builder --publish never && node scripts/sort-dist.mjs",
-    "test:legacy": "node tests/legacy/summarytest.js && node tests/legacy/recordstest.js && node tests/legacy/synctest.js && node tests/legacy/selftest.js"
+    "test:legacy": "node tests/legacy/summarytest.js && node tests/legacy/recordstest.js && node tests/legacy/synctest.js && node tests/legacy/selftest.js",
+    "tools": "node scripts/fetch-tools.cjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

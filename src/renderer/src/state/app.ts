@@ -37,6 +37,8 @@ export interface AppState {
   setTheme(theme: string): Promise<void>;
   /** the player's settings: hold time, pause at notes, sound, panels */
   setPlayerPrefs(patch: Partial<Pick<Prefs, 'overlayHold' | 'autoPause' | 'notePanelOpen' | 'hudOpen' | 'volume' | 'muted'>>): Promise<void>;
+  /** the Video editor's folders: where downloads and clips go */
+  setPrefs(patch: Partial<Pick<Prefs, 'downloadDir' | 'clipPlace' | 'clipFolder'>>): Promise<void>;
   setName(name: string): Promise<boolean>;
   /** takes the name, coach id and look Video Notes was using */
   adoptVideoNotes(p: VideoNotesPrefs): Promise<void>;
@@ -131,6 +133,10 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async setPlayerPrefs(patch) {
+      await savePrefs({ ...get().prefs, ...patch });
+    },
+
+    async setPrefs(patch) {
       await savePrefs({ ...get().prefs, ...patch });
     },
 

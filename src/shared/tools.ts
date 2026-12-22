@@ -51,8 +51,11 @@ export const TOOLS: readonly Tool[] = [
     id: 'editor',
     name: 'Video editor',
     blurb: 'Download, cut and edit clips to share with students.',
-    ready: false,
-    tabs: [{ id: 'clips', name: 'Clips' }]
+    ready: true,
+    tabs: [
+      { id: 'clips', name: 'Clips' },
+      { id: 'download', name: 'Download' }
+    ]
   }
 ];
 
