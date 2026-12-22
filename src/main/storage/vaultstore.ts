@@ -64,8 +64,15 @@ class VaultStore {
   declare prefsFile: string;
   declare author: string;
   declare stores: Map<string, FolderStore>;
+  declare sessionsDir: string;
 
-  constructor(vaults: Vaults, prefsFile: string){
+  /*
+   * sessionsDir is the folder inside each vault that holds sessions: 'Sessions' in a
+   * Mat Notes vault, where Systems/ sits beside it. Left empty, the vault root itself
+   * holds them, as in Video Notes - which is what the carried-over tests check.
+   */
+  constructor(vaults: Vaults, prefsFile: string, sessionsDir = ''){
+    this.sessionsDir = sessionsDir;
     this.vaults = vaults;
     this.prefsFile = prefsFile;
     this.author = 'me';
@@ -82,7 +89,12 @@ class VaultStore {
   storeFor(id: any): any {
     const v = this.vaults.byId(id);
     if (!v || !this.vaults.available(v)) return null;
-    if (!this.stores.has(id)) this.stores.set(id, new FolderStore(v.path, this.author));
+    if (!this.stores.has(id)){
+      /* A vault shared as Viewer that has no Sessions folder yet cannot get one, and
+         has no sessions to show either: nothing, rather than an error. */
+      try { this.stores.set(id, new FolderStore(path.join(v.path, this.sessionsDir), this.author)); }
+      catch { return null; }
+    }
     return this.stores.get(id);
   }
 

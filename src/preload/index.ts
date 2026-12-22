@@ -1,12 +1,47 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { Channels, type MatNotesApi } from '@shared/api';
+import { Channels as C, type MatNotesApi } from '@shared/api';
 
 /*
  * The window's only way into the main process. Everything here is listed in
  * src/shared/api.ts; the window sees `window.matNotes` and nothing else of Electron.
  */
+const call = ipcRenderer.invoke.bind(ipcRenderer);
+
 const api: MatNotesApi = {
-  appInfo: () => ipcRenderer.invoke(Channels.appInfo)
+  appInfo: () => call(C.appInfo),
+  checkUpdate: () => call(C.checkUpdate),
+  openExternal: (url) => call(C.openExternal, url),
+  store: {
+    get: (key) => call(C.storeGet, key),
+    set: (key, value) => call(C.storeSet, key, value),
+    keys: () => call(C.storeKeys),
+    delete: (key) => call(C.storeDelete, key),
+    setAuthor: (author) => call(C.storeAuthor, author)
+  },
+  vaults: {
+    list: () => call(C.vaultList),
+    add: () => call(C.vaultAdd),
+    rename: (id, name) => call(C.vaultRename, id, name),
+    remove: (id) => call(C.vaultRemove, id),
+    setDefault: (id) => call(C.vaultDefault, id),
+    reveal: (id) => call(C.vaultReveal, id)
+  },
+  folders: {
+    list: (vaultId) => call(C.folderList, vaultId),
+    access: (vaultId) => call(C.folderAccess, vaultId),
+    create: (vaultId, rel) => call(C.folderCreate, vaultId, rel),
+    rename: (vaultId, from, to) => call(C.folderRename, vaultId, from, to),
+    remove: (vaultId, rel) => call(C.folderRemove, vaultId, rel)
+  },
+  sessions: {
+    move: (key, groupPath) => call(C.sessionMove, key, groupPath),
+    toVault: (key, vaultId, groupPath) => call(C.sessionToVault, key, vaultId, groupPath),
+    writable: (key) => call(C.sessionWritable, key)
+  },
+  video: {
+    open: () => call(C.videoOpen),
+    stat: (path) => call(C.videoStat, path)
+  }
 };
 
 contextBridge.exposeInMainWorld('matNotes', api);

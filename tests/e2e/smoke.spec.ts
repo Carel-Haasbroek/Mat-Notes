@@ -47,5 +47,7 @@ test('the window cannot reach Node or Electron directly', async () => {
   });
   expect(exposed.require).toBe('undefined');
   expect(exposed.process).toBe('undefined');
-  expect(exposed.bridge).toEqual(['appInfo']);
+  expect(exposed.bridge.sort()).toEqual(
+    ['appInfo', 'checkUpdate', 'folders', 'openExternal', 'sessions', 'store', 'vaults', 'video'].sort()
+  );
 });
