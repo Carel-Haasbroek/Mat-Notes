@@ -215,7 +215,14 @@ export interface MapRead {
   version: string;
 }
 
-export type SaveResult = { ok: true; version: string } | { ok: false; reason: 'changed' | 'gone' | string };
+export type SaveResult = { ok: true; version: string } | { ok: false; reason: 'changed' | 'gone' | 'locked' | string };
+
+export interface LockHolder {
+  who: string;
+  since: number;
+  refreshed: number;
+}
+export type LockAnswer = { ok: true } | { ok: false; holder: LockHolder } | { ok: false; reason: string };
 
 /** Maps (.canvas) and pages (.md) in a vault's Systems folder, which is an Obsidian vault. */
 export interface SystemsApi {
@@ -230,6 +237,37 @@ export interface SystemsApi {
   readPage(vaultId: string, path: string): Promise<{ path: string; title: string; text: string; version: string } | { error: string }>;
   /** opens the Systems folder in Explorer */
   reveal(vaultId: string): Promise<boolean>;
+  /** takes or refreshes the edit lock on a map or page; `force` takes it over */
+  /** `who` is the name other coaches see while it's held */
+  lock(vaultId: string, path: string, force: boolean, who: string): Promise<LockAnswer>;
+  unlock(vaultId: string, path: string): Promise<boolean>;
+  /** the old Recap Tool's data folder, if it is where that app keeps it */
+  recapToolDir(): Promise<string | null>;
+  /** asks for a Recap Tool folder; null if cancelled */
+  pickRecapFolder(): Promise<string | null>;
+  listRecaps(dir: string): Promise<RecapFound[]>;
+  /** makes a map from each recap folder; the Recap Tool's files are only read */
+  importRecaps(vaultId: string, folders: string[]): Promise<RecapImportResult[] | { error: string }>;
+}
+
+export interface RecapFound {
+  folder: string;
+  title: string;
+  nodes: number;
+  connectors: number;
+  modified: string;
+  problem?: string;
+}
+
+export interface RecapImportResult {
+  folder: string;
+  title: string;
+  outcome: 'made' | 'already' | 'failed';
+  map?: string;
+  pagesMade: number;
+  pagesUsed: number;
+  pictures: number;
+  reason?: string;
 }
 
 export interface MatNotesApi {
@@ -296,7 +334,13 @@ export const Channels = {
   systemsCreateMap: 'systems:createMap',
   systemsEnsurePage: 'systems:ensurePage',
   systemsReadPage: 'systems:readPage',
-  systemsReveal: 'systems:reveal'
+  systemsReveal: 'systems:reveal',
+  systemsLock: 'systems:lock',
+  systemsUnlock: 'systems:unlock',
+  recapDir: 'recap:dir',
+  recapPick: 'recap:pick',
+  recapList: 'recap:list',
+  recapImport: 'recap:import'
 } as const;
 
 /** The folder inside a vault that holds sessions; Systems/ (phase 2) sits beside it. */

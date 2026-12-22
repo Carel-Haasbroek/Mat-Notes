@@ -34,7 +34,6 @@
     "tests/**/*"
   ],
   "exclude": [
-    "tests/unit/synced.test.ts",
-    "tests/unit/mapedits.test.ts"
+    "tests/unit/synced.test.ts"
   ]
 }

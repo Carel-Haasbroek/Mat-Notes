@@ -21,6 +21,20 @@ import { writableDir } from './storage/vaults.ts';
 
 export const SYSTEMS_DIR = 'Systems';
 
+/* a lock not refreshed for this long is treated as left behind by a closed or crashed app */
+export const LOCK_STALE_MS = 2 * 60 * 1000;
+
+export interface LockInfo {
+  /** the coach's name, as their notes are signed */
+  who: string;
+  /** one run of the app: tells this window's own lock from the same coach's on another PC */
+  session: string;
+  since: number;
+  refreshed: number;
+}
+
+export type LockResult = { ok: true } | { ok: false; holder: LockInfo };
+
 /* the version of a file's text: a save names the version it replaces */
 export const versionOf = (text: string) => createHash('sha1').update(text, 'utf8').digest('hex');
 
@@ -84,6 +98,48 @@ export class Systems {
     return { exists: fs.existsSync(this.root), writable: this.writable(), maps: maps.sort(byTitle), pages: pages.sort(byTitle) };
   }
 
+  /*
+   * One editor at a time, for a map or a page: a small hidden file beside it
+   * (".Side control.canvas.lock"), which Obsidian and the lists skip as a dot-file.
+   * Taking it fails while someone else's is fresh, unless `force` (the "take over"
+   * button, after a warning). Taking it again with the same session refreshes it.
+   */
+  lockFile(rel: string): string {
+    const full = this.full(rel);
+    return path.join(path.dirname(full), '.' + path.basename(full) + '.lock');
+  }
+
+  lockHolder(rel: string, now = Date.now()): LockInfo | null {
+    try {
+      const info = JSON.parse(fs.readFileSync(this.lockFile(rel), 'utf8')) as LockInfo;
+      if (typeof info.session !== 'string' || typeof info.refreshed !== 'number') return null;
+      return now - info.refreshed > LOCK_STALE_MS ? null : info;
+    } catch {
+      return null;
+    }
+  }
+
+  lock(rel: string, who: string, session: string, force = false, now = Date.now()): LockResult {
+    const held = this.lockHolder(rel, now);
+    if (held && held.session !== session && !force) return { ok: false, holder: held };
+    const since = held && held.session === session ? held.since : now;
+    writeAtomic(this.lockFile(rel), JSON.stringify({ who, session, since, refreshed: now }));
+    return { ok: true };
+  }
+
+  /** Lets go of a lock, only if it is this session's. */
+  unlock(rel: string, session: string): boolean {
+    const file = this.lockFile(rel);
+    try {
+      const info = JSON.parse(fs.readFileSync(file, 'utf8')) as LockInfo;
+      if (info.session !== session) return false;
+      fs.unlinkSync(file);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   readMap(rel: string): MapRead {
     if (!/\.canvas$/i.test(rel)) throw new Error('not a map: ' + rel);
     const text = fs.readFileSync(this.full(rel), 'utf8');
@@ -95,9 +151,14 @@ export class Systems {
    * Saves a map over the version that was opened. If the file has changed since (in
    * Obsidian, by Drive, by another coach), nothing is written and the answer says so.
    */
-  writeMap(rel: string, canvasText: string, baseVersion: string): SaveResult {
+  writeMap(rel: string, canvasText: string, baseVersion: string, session?: string): SaveResult {
     if (!/\.canvas$/i.test(rel)) throw new Error('not a map: ' + rel);
     const file = this.full(rel);
+    /* someone took over editing: this window's edits no longer go in */
+    if (session) {
+      const held = this.lockHolder(rel);
+      if (held && held.session !== session) return { ok: false, reason: 'locked' };
+    }
     let now: string | null = null;
     try {
       now = fs.readFileSync(file, 'utf8');
