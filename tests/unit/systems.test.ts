@@ -215,6 +215,46 @@ describe('the Systems folder', () => {
     expect(sys.lockHolder(path)).toBeNull();
   });
 
+  it('pages: safe saves, files found by name, backlinks, attachments that never replace', () => {
+    const vault = temp();
+    const sys = new Systems(vault);
+    const kimura = sys.ensurePage('Kimura') as { path: string };
+    const guard = sys.ensurePage('Closed guard') as { path: string };
+    mkdirSync(join(vault, 'Systems', 'Deep', 'Er'), { recursive: true });
+    writeFileSync(join(vault, 'Systems', 'Deep', 'Er', 'grip.png'), 'x');
+    writeFileSync(join(vault, 'Systems', 'grip.png'), 'top');
+    /* saves need the version read; another change in between is refused */
+    const r0 = sys.readPage(guard.path);
+    const r1 = sys.writePage(guard.path, 'Sweep to [[Kimura]] or [[kimura|the kimura]]. ![[grip.png]]', r0.version, 'me');
+    expect(r1.ok).toBe(true);
+    expect(sys.writePage(guard.path, 'stale', r0.version, 'me')).toEqual({ ok: false, reason: 'changed' });
+    /* another session's lock refuses a save */
+    sys.lock(guard.path, 'Sam', 'sam');
+    expect(sys.writePage(guard.path, 'x', sys.readPage(guard.path).version, 'me')).toEqual({ ok: false, reason: 'locked' });
+    sys.unlock(guard.path, 'sam');
+    /* names resolve as Obsidian does: nearest the top first; no extension means a page */
+    expect(sys.resolveFile('grip.png')).toBe('grip.png');
+    expect(sys.resolveFile('Deep/Er/grip.png')).toBe('Deep/Er/grip.png');
+    expect(sys.resolveFile('kimura')).toBe(kimura.path);
+    expect(sys.resolveFile('nothing.png')).toBeNull();
+    /* backlinks: pages that link here, and maps it is on */
+    const map = sys.createMap('Guard') as { path: string };
+    const v = sys.readMap(map.path).version;
+    sys.writeMap(map.path, JSON.stringify({ nodes: [{ id: 'a', type: 'file', file: kimura.path, x: 0, y: 0, width: 200, height: 60 }], edges: [] }), v);
+    const back = sys.backlinks(kimura.path);
+    expect(back.pages.map((p) => p.title)).toEqual(['Closed guard']);
+    expect(back.maps.map((m) => m.title)).toEqual(['Guard']);
+    expect(sys.backlinks(guard.path)).toEqual({ pages: [], maps: [] });
+    /* attachments: copied under a name not used anywhere in the folder */
+    const src = join(temp(), 'grip.png');
+    writeFileSync(src, 'new picture');
+    const name = sys.addAttachment(src);
+    expect(name).toBe('grip 2.png');
+    expect(readFileSync(join(vault, 'Systems', 'Attachments', name), 'utf8')).toBe('new picture');
+    expect(readFileSync(join(vault, 'Systems', 'grip.png'), 'utf8')).toBe('top');
+    expect(readFileSync(src, 'utf8')).toBe('new picture');
+  });
+
   it('never reaches outside the Systems folder', () => {
     const sys = new Systems(temp());
     for (const bad of ['../secret.canvas', 'Maps/../../x.canvas', '.obsidian/app.canvas', '', 'Maps//x.canvas']) {

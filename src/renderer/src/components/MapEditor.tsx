@@ -37,8 +37,8 @@ import {
   type History
 } from '@shared/mapEdits';
 import { followGroup, groupAround, tidy, type Direction } from '@shared/mapGroups';
-import { AskText, Confirm } from './Dialog';
-import type { LockHolder } from '@shared/api';
+import { AskText } from './Dialog';
+import { LockBanner, useEditLock } from '../hooks/useEditLock';
 import styles from './MapEditor.module.css';
 
 /*
@@ -230,7 +230,6 @@ type Ask =
 
 function Editor(props: { vaultId: string; path: string }) {
   const notify = useApp((s) => s.notify);
-  const me = useApp((s) => s.prefs.userName);
   const listing = useSystems((s) => s.byVault[props.vaultId]);
   const refresh = useSystems((s) => s.refresh);
   const openPage = useSystems((s) => s.openPage);
@@ -240,9 +239,6 @@ function Editor(props: { vaultId: string; path: string }) {
   const [problems, setProblems] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [status, setStatus] = useState<'saved' | 'pending' | 'saving' | 'conflict' | 'gone' | 'failed'>('saved');
-  /* someone else editing it: who, or null; 'mine' once this window holds the lock */
-  const [lock, setLock] = useState<{ state: 'none' | 'mine' | 'theirs'; holder?: LockHolder }>({ state: 'none' });
-  const [askTakeOver, setAskTakeOver] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -254,6 +250,8 @@ function Editor(props: { vaultId: string; path: string }) {
   const latest = useRef<Canvas | null>(null);
   const history = useRef<History>({ past: [], future: [] });
   const timer = useRef<number | undefined>(undefined);
+  /* the edit lock: one editor at a time */
+  const { lock, take: takeLock } = useEditLock(props.vaultId, props.path, !!listing?.writable);
   const editable = !!listing?.writable && status !== 'conflict' && status !== 'gone' && lock.state === 'mine';
   const pages = useMemo(() => listing?.pages.map((p) => p.path) ?? [], [listing]);
 
@@ -278,28 +276,6 @@ function Editor(props: { vaultId: string; path: string }) {
     void load();
   }, [load]);
 
-  /* ---------- the edit lock: one editor at a time ---------- */
-  const takeLock = useCallback(
-    async (force: boolean) => {
-      const r = await window.matNotes.systems.lock(props.vaultId, props.path, force, me);
-      if (r.ok) setLock({ state: 'mine' });
-      else if ('holder' in r) setLock({ state: 'theirs', holder: r.holder });
-      else setLock({ state: 'none' });
-      return r.ok;
-    },
-    [props.vaultId, props.path, me]
-  );
-  const writable = !!listing?.writable;
-  useEffect(() => {
-    if (!writable) return;
-    void takeLock(false);
-    /* refreshed while open; if someone took over meanwhile, this window stops editing */
-    const t = window.setInterval(() => void takeLock(false), 30_000);
-    return () => {
-      window.clearInterval(t);
-      void window.matNotes.systems.unlock(props.vaultId, props.path);
-    };
-  }, [writable, takeLock, props.vaultId, props.path]);
 
   /* ---------- saving ---------- */
   const save = useCallback(async () => {
@@ -488,38 +464,7 @@ function Editor(props: { vaultId: string; path: string }) {
         )}
       </div>
 
-      {lock.state === 'theirs' && lock.holder && (
-        <div className={styles.banner} data-testid="map-locked">
-          <span>
-            {lock.holder.who} is editing this map (since {new Date(lock.holder.since).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}). You can look; it
-            opens for editing when they close it.
-          </span>
-          <button type="button" onClick={async () => {
-              if (await takeLock(false)) await load();
-            }} data-testid="map-lock-retry">
-            Try again
-          </button>
-          <button type="button" onClick={() => setAskTakeOver(true)} data-testid="map-take-over">
-            Take over
-          </button>
-        </div>
-      )}
-      {askTakeOver && lock.holder && (
-        <Confirm
-          title="Take over editing?"
-          message={
-            lock.holder.who +
-            ' has this map open. If you take over, their changes from now on won’t be saved over yours; they’ll be told and can keep theirs as a copy. Anything they already saved stays. Only do this if they left it open by mistake.'
-          }
-          yes="Take over"
-          danger
-          onYes={async () => {
-            setAskTakeOver(false);
-            if (await takeLock(true)) await load();
-          }}
-          onNo={() => setAskTakeOver(false)}
-        />
-      )}
+      <LockBanner lock={lock} noun="map" testPrefix="map" className={styles.banner ?? ''} take={takeLock} reload={load} />
 
       {(status === 'conflict' || status === 'gone') && (
         <div className={styles.banner} data-testid="map-conflict">

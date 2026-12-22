@@ -5,6 +5,7 @@ import { useApp } from '../state/app';
 import { shownVaults, targetVault, useSystems } from '../state/systems';
 import { AskText } from './Dialog';
 import { RecapImportDialog } from './RecapImportDialog';
+import { PageEditor } from './PageEditor';
 import styles from './Recap.module.css';
 
 /*
@@ -175,29 +176,36 @@ export function MapsPage(props: { active: boolean }) {
 
 export function PagesPage(props: { active: boolean }) {
   const { shown } = useShown(props.active);
+  const vaults = useApp((s) => s.vaults);
+  const view = useApp((s) => s.prefs.vaultView);
+  const notify = useApp((s) => s.notify);
   const byVault = useSystems((s) => s.byVault);
   const picked = useSystems((s) => s.page);
-  const setPicked = (p: { vault: string; path: string }) => useSystems.getState().openPage(p.vault, p.path);
-  const [text, setText] = useState<{ title: string; text: string } | { error: string } | null>(null);
-
-  useEffect(() => {
-    setText(null);
-    if (picked) void window.matNotes.systems.readPage(picked.vault, picked.path).then(setText);
-  }, [picked]);
+  const [filter, setFilter] = useState('');
+  const [asking, setAsking] = useState(false);
+  const target = targetVault(vaults, view);
+  const canWrite = !!target && !!byVault[target.id]?.writable;
 
   const total = shown.reduce((n, v) => n + (byVault[v.id]?.pages.length ?? 0), 0);
+  const match = (p: { title: string; path: string }) => !filter.trim() || (p.title + ' ' + p.path).toLowerCase().includes(filter.trim().toLowerCase());
 
   return (
-    <div className={styles.page}>
+    <div className={styles.pagesLayout}>
       <div className={styles.listCol}>
+        <div className={styles.toolbar}>
+          <input type="text" className={styles.filter} placeholder="Find a page" value={filter} onChange={(e) => setFilter(e.target.value)} data-testid="pages-filter" />
+          <button type="button" className="primary" disabled={!canWrite} onClick={() => setAsking(true)} data-testid="new-page">
+            New page
+          </button>
+        </div>
         {total === 0 && (
           <div className={styles.empty} data-testid="pages-empty">
             <p>No pages yet.</p>
-            <p className={styles.dim}>Each technique you put on a map gets a page here: a markdown file in the vault’s Systems folder.</p>
+            <p className={styles.dim}>Each technique you put on a map gets a page here: a Markdown file in the vault’s Systems folder.</p>
           </div>
         )}
         {shown.map((v) => {
-          const pages = byVault[v.id]?.pages ?? [];
+          const pages = (byVault[v.id]?.pages ?? []).filter(match);
           if (!pages.length) return null;
           return (
             <section key={v.id}>
@@ -207,14 +215,13 @@ export function PagesPage(props: { active: boolean }) {
                   <li key={p.path}>
                     <button
                       type="button"
-                      className={`${styles.row} ${picked?.vault === v.id && picked.path === p.path ? styles.selected : ''}`}
-                      onClick={() => setPicked({ vault: v.id, path: p.path })}
+                      className={`${styles.pageRow} ${picked?.vault === v.id && picked.path === p.path ? styles.selected : ''}`}
+                      onClick={() => useSystems.getState().openPage(v.id, p.path)}
+                      title={p.path}
                       data-testid="page-row"
                       data-path={p.path}
                     >
-                      <span className={styles.rowTitle}>{p.title}</span>
-                      <span className={styles.rowPath}>{p.path}</span>
-                      <span className={styles.rowWhen}>{when(p.modified)}</span>
+                      {p.title}
                     </button>
                   </li>
                 ))}
@@ -223,24 +230,27 @@ export function PagesPage(props: { active: boolean }) {
           );
         })}
       </div>
-      <aside className={styles.side} data-testid="page-details">
+      <div className={styles.pageCol} data-testid="page-details">
         {!picked && <p className={styles.dim}>Pick a page to read it.</p>}
-        {picked && text && 'error' in text && <p className={styles.problem}>This page can’t be read: {text.error}</p>}
-        {picked && text && !('error' in text) && (
-          <>
-            <h3 className={styles.sideTitle}>{text.title}</h3>
-            {text.text.trim() ? (
-              <pre className={styles.pageText} data-testid="page-text">
-                {text.text}
-              </pre>
-            ) : (
-              <p className={styles.dim} data-testid="page-text">
-                Nothing written yet. Writing pages comes in a later update; for now they can be written in Obsidian.
-              </p>
-            )}
-          </>
-        )}
-      </aside>
+        {picked && <PageEditor key={picked.vault + '|' + picked.path} vaultId={picked.vault} path={picked.path} />}
+      </div>
+      {asking && target && (
+        <AskText
+          title="New page"
+          hint={'A technique, position or idea. It’s a Markdown file in “' + target.name + '”’s Systems folder.'}
+          value=""
+          testId="page-ask"
+          onSave={async (title) => {
+            setAsking(false);
+            const r = await window.matNotes.systems.ensurePage(target.id, title);
+            if (!r.ok) return notify('That page can’t be made: ' + r.reason);
+            if (!r.created) notify('“' + title.trim() + '” already exists; here it is.');
+            await useSystems.getState().refresh();
+            useSystems.getState().openPage(target.id, r.path);
+          }}
+          onCancel={() => setAsking(false)}
+        />
+      )}
     </div>
   );
 }

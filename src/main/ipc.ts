@@ -15,6 +15,7 @@ import { checkImport, openReadOnly, overlaps, runImport, videoNotesPrefs, videoN
 import { randomUUID } from 'node:crypto';
 import { Systems } from './systems.ts';
 import { importRecap, listRecaps } from './recapImport.ts';
+import { embedKind } from '@shared/markdown';
 
 /* this run of the app, for telling its own edit locks from others' */
 const SESSION = randomUUID();
@@ -25,6 +26,7 @@ import {
   RELEASES_API,
   parseRelease,
   type AppInfo,
+  type EmbedInfo,
   type UpdateInfo,
   type VaultInfo,
   type VideoFile
@@ -367,6 +369,83 @@ export function registerIpc(s: Services): void {
       }
     }
     heldLocks.clear();
+  });
+
+  ipcMain.handle(C.systemsWritePage, (_e, id: unknown, rel: unknown, text: unknown, base: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
+    if (!sys.writable()) return { ok: false, reason: 'This vault is read-only for you.' };
+    try {
+      return sys.writePage(str(rel), str(text), str(base), SESSION);
+    } catch (err) {
+      return { ok: false, reason: failed(err) };
+    }
+  });
+  ipcMain.handle(C.systemsEmbeds, (_e, id: unknown, names: unknown) => {
+    const sys = systemsOf(id);
+    const out: Record<string, EmbedInfo> = {};
+    if (!sys || !Array.isArray(names)) return out;
+    const files = sys.allFiles();
+    for (const n of names.map(str).slice(0, 200)) {
+      const rel = sys.resolveFile(n, files);
+      if (!rel) {
+        out[n] = { kind: 'missing' };
+        continue;
+      }
+      const kind = embedKind(rel);
+      try {
+        if (kind === 'page') out[n] = { kind, path: rel, text: fs.readFileSync(sys.full(rel), 'utf8').slice(0, 200_000) };
+        else {
+          const file = sys.full(rel);
+          s.media.allow(file); /* a file the page names, inside this vault's Systems folder */
+          out[n] = { kind, path: rel, url: 'http://127.0.0.1:' + s.port() + '/media?p=' + Buffer.from(file, 'utf8').toString('base64url') };
+        }
+      } catch {
+        out[n] = { kind: 'missing' };
+      }
+    }
+    return out;
+  });
+  ipcMain.handle(C.systemsResolve, (_e, id: unknown, name: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return null;
+    try {
+      return sys.resolveFile(str(name));
+    } catch {
+      return null;
+    }
+  });
+  ipcMain.handle(C.systemsBacklinks, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { pages: [], maps: [] };
+    try {
+      return sys.backlinks(str(rel));
+    } catch {
+      return { pages: [], maps: [] };
+    }
+  });
+  ipcMain.handle(C.systemsAddAttachment, async (_e, id: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return { error: 'That vault’s folder isn’t there.' };
+    if (!sys.writable()) return { error: 'This vault is read-only for you.' };
+    const file = await pick(s.window(), {
+      title: 'Choose a picture or clip',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Pictures and clips', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp4', 'webm', 'mov', 'm4v'] },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    });
+    if (!file) return null;
+    if (overlaps(file, sys.root) && path.resolve(file).startsWith(path.resolve(sys.root) + path.sep)) {
+      /* already in the folder: embed it by name, no copy */
+      return { name: path.basename(file) };
+    }
+    try {
+      return { name: sys.addAttachment(file) };
+    } catch (err) {
+      return { error: failed(err) };
+    }
   });
 
   ipcMain.handle(C.recapDir, () => (fs.existsSync(recapToolDir()) ? recapToolDir() : null));
