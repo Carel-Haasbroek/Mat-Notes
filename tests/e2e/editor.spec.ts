@@ -12,6 +12,7 @@ import { launch } from './app';
 const TINY = resolve(__dirname, '../fixtures/tiny.mp4');
 const FAKE_YTDLP = resolve(__dirname, '../fixtures/fake-ytdlp.cjs');
 const FFMPEG = resolve(__dirname, '../../build/tools/ffmpeg.exe');
+test.skip(!!process.env.MAT_NOTES_EXE, 'these need test dialog answers and a stand-in downloader, which a packaged app ignores');
 const temps: string[] = [];
 test.afterAll(() => {
   for (const d of temps) rmSync(d, { recursive: true, force: true });
