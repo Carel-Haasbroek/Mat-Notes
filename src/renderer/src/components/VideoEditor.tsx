@@ -59,7 +59,13 @@ export function ClipsPage(props: { active: boolean }) {
   const entry = current?.entry ?? null;
   const key = entry?.key ?? '';
   const vaultId = entry ? vaultOfEntry(entry, useApp.getState().vaults[0]?.id ?? '') : '';
-  const localCopy = typeof entry?.localCopy === 'string' ? entry.localCopy : '';
+  /* this computer's downloaded copy; an older build kept it in the session list */
+  const localCopy = (key && prefs.localCopies[key]) || (typeof entry?.localCopy === 'string' ? entry.localCopy : '');
+
+  /* the recent sessions below come from the list, which may not have been read yet */
+  useEffect(() => {
+    void useSessions.getState().ensureLoaded();
+  }, []);
 
   const [mainVideo, setMainVideo] = useState<VideoFile | null>(null);
   const [angles, setAngles] = useState<Angle[]>([]);
@@ -89,6 +95,8 @@ export function ClipsPage(props: { active: boolean }) {
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   const [stage, setStage] = useState({ w: 640, h: 360 });
   const stopAt = useRef<number | null>(null);
+  /* a clip to play once the angle it was marked on has loaded (session times) */
+  const pendingPlay = useRef<{ start: number; end: number } | null>(null);
   const cancelAll = useRef(false);
 
   /* ---------- what the session has ---------- */
@@ -168,7 +176,14 @@ export function ClipsPage(props: { active: boolean }) {
     const onMeta = (): void => {
       setNatural({ w: v.videoWidth, h: v.videoHeight });
       setDuration(v.duration || 0);
-      v.currentTime = Math.max(0, was + source.shift);
+      /* a clip asked to play on this angle starts at its own start, not where we were */
+      const p = pendingPlay.current;
+      pendingPlay.current = null;
+      v.currentTime = Math.max(0, (p ? p.start : was) + source.shift);
+      if (p) {
+        stopAt.current = p.end;
+        void v.play();
+      }
     };
     v.addEventListener('loadedmetadata', onMeta, { once: true });
     return () => v.removeEventListener('loadedmetadata', onMeta);
@@ -235,6 +250,13 @@ export function ClipsPage(props: { active: boolean }) {
   };
   const playClip = (c: Clip): void => {
     setSelected(c.id);
+    /* marked on another angle: the video changes, and plays once the new one has loaded */
+    const target = sources.find((x) => x.id === (clipAngle(c, angles)?.id ?? MAIN));
+    if (target?.video && target.video.url !== source.video?.url) {
+      pendingPlay.current = { start: c.start, end: c.end };
+      return;
+    }
+    pendingPlay.current = null;
     requestAnimationFrame(() => {
       const v = videoRef.current;
       if (!v) return;
@@ -380,7 +402,7 @@ export function ClipsPage(props: { active: boolean }) {
   });
 
   /* ---------- no session, or nothing to cut from ---------- */
-  const recent = library.filter((e) => e.kind === 'file' || typeof e.localCopy === 'string').slice(0, 8);
+  const recent = library.filter((e) => e.kind === 'file' || !!prefs.localCopies[e.key] || typeof e.localCopy === 'string').slice(0, 8);
   if (!entry) {
     return (
       <div className={styles.empty} data-testid="clips-none">
@@ -772,6 +794,8 @@ export function DownloadPage(props: { active: boolean }) {
   const [file, setFile] = useState<VideoFile | null>(null);
   const [defaultDir, setDefaultDir] = useState('');
   const [updating, setUpdating] = useState('');
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
 
   useEffect(() => {
     if (!props.active) return;
@@ -783,6 +807,8 @@ export function DownloadPage(props: { active: boolean }) {
   useEffect(() => {
     const l = useEditorHandoff.getState().link;
     if (!l) return;
+    /* a download already going keeps its card; the new link waits in the box */
+    if (phaseRef.current === 'downloading') return setLink(l);
     setLink(l);
     setInfo(null);
     setFile(null);
@@ -806,7 +832,8 @@ export function DownloadPage(props: { active: boolean }) {
     if (!info) return;
     setError('');
     setPhase('downloading');
-    const r = await window.matNotes.editor.download(link, height, prefs.downloadDir, info.bytes[height] ?? 0);
+    /* the video that was looked up, whatever the box holds by now */
+    const r = await window.matNotes.editor.download('https://www.youtube.com/watch?v=' + info.id, height, prefs.downloadDir, info.bytes[height] ?? 0);
     if (!r.ok) {
       setPhase('idle');
       if (r.error.code !== 'cancelled') setError(r.error.message);
@@ -835,7 +862,14 @@ export function DownloadPage(props: { active: boolean }) {
           className={styles.link}
           placeholder="https://www.youtube.com/watch?v=…"
           value={link}
-          onChange={(e) => setLink(e.target.value)}
+          onChange={(e) => {
+            setLink(e.target.value);
+            /* a new link needs its own look-up before it can be downloaded */
+            if (phase !== 'downloading') {
+              setInfo(null);
+              setFile(null);
+            }
+          }}
           onKeyDown={(e) => e.key === 'Enter' && link.trim() && void look()}
           data-testid="download-link"
         />

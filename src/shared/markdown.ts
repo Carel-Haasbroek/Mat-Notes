@@ -257,13 +257,30 @@ export function parseMarkdown(text: string): Doc {
   return { frontmatter, blocks: parseBlocks(body.split('\n')) };
 }
 
+/**
+ * A link or picture address as a file name: %20 and the like decoded, as Obsidian writes
+ * them. A stray % (a page called "50%") is kept as it is rather than thrown on.
+ */
+export function decodeTarget(href: string): string {
+  try {
+    return decodeURI(href);
+  } catch {
+    return href;
+  }
+}
+
+/** A picture address that names a file in the vault rather than a web address. */
+export const isLocalSrc = (src: string) => !!src && !/^[a-z][a-z0-9+.-]*:/i.test(src);
+
 /** Every ![[embed]] and ![picture](...) in a page, for fetching before it's drawn. */
 export function embedsIn(doc: Doc): string[] {
   const out = new Set<string>();
   const inl = (list: Inline[]) => {
     for (const n of list) {
       if (n.t === 'embed') out.add(n.target);
-      else if ('c' in n) inl(n.c);
+      else if (n.t === 'img') {
+        if (isLocalSrc(n.src)) out.add(decodeTarget(n.src));
+      } else if ('c' in n) inl(n.c);
     }
   };
   const walk = (bs: Block[]) => {

@@ -38,7 +38,7 @@ export interface AppState {
   /** the player's settings: hold time, pause at notes, sound, panels */
   setPlayerPrefs(patch: Partial<Pick<Prefs, 'overlayHold' | 'autoPause' | 'notePanelOpen' | 'hudOpen' | 'volume' | 'muted'>>): Promise<void>;
   /** the Video editor's folders: where downloads and clips go */
-  setPrefs(patch: Partial<Pick<Prefs, 'downloadDir' | 'clipPlace' | 'clipFolder'>>): Promise<void>;
+  setPrefs(patch: Partial<Pick<Prefs, 'downloadDir' | 'clipPlace' | 'clipFolder' | 'localCopies'>>): Promise<void>;
   setName(name: string): Promise<boolean>;
   /** takes the name, coach id and look Video Notes was using */
   adoptVideoNotes(p: VideoNotesPrefs): Promise<void>;

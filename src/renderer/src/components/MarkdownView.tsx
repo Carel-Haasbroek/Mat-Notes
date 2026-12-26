@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import type { EmbedInfo } from '@shared/api';
-import { parseMarkdown, timeFragment, youTube, type Block, type Inline } from '@shared/markdown';
+import { decodeTarget, isLocalSrc, parseMarkdown, timeFragment, youTube, type Block, type Inline } from '@shared/markdown';
 import styles from './Page.module.css';
 
 /*
@@ -152,14 +152,14 @@ function Inlines(props: MarkdownProps & { list: Inline[] }): ReactNode {
       case 'img': {
         const yt = youTube(n.src);
         if (yt) return <YouTubeFrame key={i} id={yt.id} start={yt.start} title={n.alt} />;
-        if (/^https?:/i.test(n.src))
+        if (!isLocalSrc(n.src))
           return (
             <a key={i} className={styles.external} onClick={() => void window.matNotes.openExternal(n.src)} title={n.src}>
               {n.alt || 'picture'} ↗
             </a>
           );
         /* ![](picture.png) with a plain name is a file in the vault, as in Obsidian */
-        return <Embed key={i} {...props} target={decodeURI(n.src)} heading="" size="" />;
+        return <Embed key={i} {...props} target={decodeTarget(n.src)} heading="" size="" />;
       }
       case 'link': {
         if (/^https?:/i.test(n.href))
@@ -168,7 +168,7 @@ function Inlines(props: MarkdownProps & { list: Inline[] }): ReactNode {
               <Inlines {...props} list={n.c} />
             </a>
           );
-        const target = decodeURI(n.href).replace(/\.md$/i, '');
+        const target = decodeTarget(n.href).replace(/\.md$/i, '');
         return (
           <a key={i} className={props.exists(target) ? styles.wiki : styles.wikiMissing} onClick={() => props.onLink(target, '')} data-testid="page-link" data-target={target}>
             <Inlines {...props} list={n.c} />

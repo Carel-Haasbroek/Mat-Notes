@@ -4,6 +4,14 @@ import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { launch } from './app';
 
+/* the session names in this coach's session list file */
+function listedNames(userData: string): string[] {
+  const file = join(userData, 'Notes', 'Sessions', 'library.test-coach-test.json');
+  if (!existsSync(file)) return [];
+  const list = JSON.parse(readFileSync(file, 'utf8')) as { customName?: string; label?: string; fileName?: string }[];
+  return list.map((e) => e.customName || e.label || e.fileName || '').sort();
+}
+
 /*
  * The Video editor: clips marked on a session, edited and saved as videos with the
  * bundled ffmpeg; and a download, with a stand-in for yt-dlp so no test touches the
@@ -111,7 +119,18 @@ test('a clip is marked, edited and saved as a video, into the vault or beside th
 test('a YouTube video is downloaded and opened as a session', async () => {
   const videos = mkdtempSync(join(tmpdir(), 'mat-notes-dl-'));
   temps.push(videos);
-  const run = await launch({ env: { MAT_NOTES_TEST_YTDLP: FAKE_YTDLP, FAKE_YTDLP_PAYLOAD: TINY, MAT_NOTES_TEST_VIDEOS: videos } });
+  /* a session from an earlier run, so the list on disk isn't empty */
+  const first = await launch({ picks: [TINY] });
+  await first.window.getByTestId('tool-review').click();
+  await first.window.getByTestId('new-session').click();
+  await first.window.getByTestId('ns-name').fill('Earlier session');
+  await first.window.getByTestId('ns-file').click();
+  await expect(first.window.getByTestId('review-title')).toHaveText('Earlier session');
+  await first.close(true);
+  expect(listedNames(first.userData)).toEqual(['Earlier session']);
+
+  /* this run goes straight to the Video editor: the session list is never shown */
+  const run = await launch({ userData: first.userData, env: { MAT_NOTES_TEST_YTDLP: FAKE_YTDLP, FAKE_YTDLP_PAYLOAD: TINY, MAT_NOTES_TEST_VIDEOS: videos } });
   const w = run.window;
   try {
     await w.getByTestId('tool-editor').click();
@@ -137,6 +156,8 @@ test('a YouTube video is downloaded and opened as a session', async () => {
 
     await w.getByTestId('download-open-session').click();
     await expect(w.getByTestId('review-title')).toHaveText('Sub Kings : 25 Dec / Final');
+    /* the new session is added to the list on disk, never written over it */
+    await expect.poll(() => listedNames(run.userData)).toEqual(['Earlier session', 'Sub Kings : 25 Dec / Final']);
     await w.getByTestId('tab-editor').click();
     await w.getByTestId('subtab-clips').click();
     await expect(w.getByTestId('editor-time')).toContainText('/ 0:05');

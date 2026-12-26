@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EmbedInfo, SystemsFile } from '@shared/api';
 import { embedsIn, parseMarkdown, youTube } from '@shared/markdown';
-import { resolvePage, titleOf } from '@shared/pages';
+import { pageResolver, titleOf } from '@shared/pages';
 import { fmt } from '@shared/sessions';
 import { openMoment, useReviewMentions } from './LinkedText';
 import { useApp } from '../state/app';
@@ -48,8 +48,17 @@ export function PageEditor(props: {
   const [embeds, setEmbeds] = useState<Record<string, EmbedInfo>>({});
   const [backlinks, setBacklinks] = useState<{ pages: SystemsFile[]; maps: SystemsFile[] } | null>(null);
   const [askYouTube, setAskYouTube] = useState(false);
+  /* false while the page is read again on taking the lock (tests wait on it) */
+  const [fresh, setFresh] = useState(true);
   const version = useRef('');
   const latest = useRef('');
+  /* the text as it is on disk at `version`: anything else in `latest` is not saved yet */
+  const saved = useRef('');
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  const mounted = useRef(true);
+  const statusRef = useRef<Status>('saved');
+  statusRef.current = status;
+  const dirty = () => latest.current !== saved.current;
   const timer = useRef<number | undefined>(undefined);
   const area = useRef<HTMLTextAreaElement>(null);
 
@@ -69,6 +78,7 @@ export function PageEditor(props: {
     }
     version.current = r.version;
     latest.current = r.text;
+    saved.current = r.text;
     setPage({ title: r.title, text: r.text });
     setDraft(r.text);
     setStatus('saved');
@@ -83,39 +93,150 @@ export function PageEditor(props: {
     void window.matNotes.systems.backlinks(props.vaultId, props.path).then(setBacklinks);
   }, [load, props.vaultId, props.path]);
 
-  /* once the lock is ours, edit what's on disk now, not what was read before */
   useEffect(() => {
-    if (lock.state === 'mine' && !timer.current) void load();
-  }, [lock.state, load]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  /*
+   * Once the lock is ours, edit what's on disk now, not what was read before. Never over
+   * text that isn't saved: a refused save keeps its draft until the coach keeps it as a
+   * copy or chooses to load theirs.
+   */
+  /* before the screen updates, so nothing can see the lock as ours with the old read */
+  useLayoutEffect(() => {
+    if (lock.state === 'mine' && !timer.current && !inFlight.current && !dirty()) setFresh(false);
+  }, [lock.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (lock.state !== 'mine' || timer.current || inFlight.current || dirty()) return;
+    const typed = latest.current;
+    void window.matNotes.systems.readPage(props.vaultId, props.path).then((r) => {
+      if (mounted.current) setFresh(true);
+      if ('error' in r || !mounted.current) return;
+      /* nothing typed while it was read: show what's on disk now */
+      if (latest.current === typed && !timer.current && !inFlight.current) {
+        version.current = r.version;
+        latest.current = r.text;
+        saved.current = r.text;
+        setPage({ title: r.title, text: r.text });
+        setDraft(r.text);
+        setStatus('saved');
+        return;
+      }
+      /* typing started meanwhile: keep it; go on from the new version only if nothing changed */
+      if (r.text === saved.current) version.current = r.version;
+    });
+  }, [lock.state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* the lock banner's reload (after Try again / Take over) keeps unsaved text the same way */
+  const reloadKeeping = useCallback(async () => {
+    if (dirty()) setStatus('conflict');
+    else await load();
+  }, [load]);
 
   /* ---------- saving ---------- */
-  const save = useCallback(async () => {
+
+  /*
+   * The text as a new page beside this one, "<title> (my copy DATE)", or "... 2", "... 3"
+   * if that is taken: never over a page that's already there.
+   */
+  const saveCopy = useCallback(
+    async (text: string, title: string): Promise<string | null> => {
+      const stamp = new Date().toISOString().slice(0, 10);
+      const base = title + ' (my copy ' + stamp + ')';
+      for (let n = 1; n <= 50; n++) {
+        const name = n === 1 ? base : base + ' ' + n;
+        const made = await window.matNotes.systems.ensurePage(props.vaultId, name);
+        if (!made.ok) {
+          notify('The copy could not be made: ' + made.reason);
+          return null;
+        }
+        if (!made.created) continue;
+        const read = await window.matNotes.systems.readPage(props.vaultId, made.path);
+        if ('error' in read) {
+          notify('The copy could not be made: ' + read.error);
+          return null;
+        }
+        const r = await window.matNotes.systems.writePage(props.vaultId, made.path, text, read.version);
+        if (!r.ok) {
+          notify('The copy could not be saved: ' + r.reason);
+          return null;
+        }
+        await useSystems.getState().refresh();
+        return name;
+      }
+      notify('The copy could not be made: too many copies with that name today.');
+      return null;
+    },
+    [props.vaultId, notify]
+  );
+
+  /*
+   * Writes what's typed, one save at a time: a save waits for the one before it, so each
+   * goes over the version the last one wrote. True if the text on disk is the text typed.
+   */
+  const save = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
     timer.current = undefined;
-    const text = latest.current;
-    setStatus('saving');
-    const r = await window.matNotes.systems.writePage(props.vaultId, props.path, text, version.current);
-    if (r.ok) {
-      version.current = r.version;
-      setPage((p) => (p ? { ...p, text } : p));
-      setStatus(timer.current ? 'pending' : 'saved');
-    } else if (r.reason === 'changed') setStatus('conflict');
-    else if (r.reason === 'gone') setStatus('gone');
-    else if (r.reason === 'locked') {
-      setStatus('conflict');
-      void take(false);
-    } else {
-      setStatus('failed');
-      notify('The page could not be saved: ' + r.reason);
+    while (inFlight.current) await inFlight.current;
+    if (!dirty()) {
+      if (mounted.current && statusRef.current !== 'conflict' && statusRef.current !== 'gone') setStatus(timer.current ? 'pending' : 'saved');
+      return true;
+    }
+    /* after a refusal the base is stale: only the banner's choices go on from there */
+    if (statusRef.current === 'conflict' || statusRef.current === 'gone') return false;
+    const run = (async (): Promise<boolean> => {
+      const text = latest.current;
+      if (mounted.current) setStatus('saving');
+      const r = await window.matNotes.systems.writePage(props.vaultId, props.path, text, version.current);
+      if (r.ok) {
+        version.current = r.version;
+        saved.current = text;
+        if (mounted.current) {
+          setPage((p) => (p ? { ...p, text } : p));
+          setStatus(timer.current ? 'pending' : 'saved');
+        }
+        return true;
+      }
+      const next: Status = r.reason === 'changed' || r.reason === 'locked' ? 'conflict' : r.reason === 'gone' ? 'gone' : 'failed';
+      statusRef.current = next;
+      if (mounted.current) {
+        setStatus(next);
+        if (r.reason === 'locked') void take(false);
+        if (next === 'failed') notify('The page could not be saved: ' + r.reason);
+      }
+      return false;
+    })();
+    inFlight.current = run;
+    try {
+      return await run;
+    } finally {
+      inFlight.current = null;
     }
   }, [props.vaultId, props.path, notify, take]);
 
-  /* anything not yet saved goes when the page closes */
+  /*
+   * Anything not yet saved goes when the page closes. If it can't go over the page (it
+   * changed elsewhere, moved, or the lock was taken), it is kept as a copy instead, since
+   * nobody is left looking at the banner.
+   */
+  const pageTitle = useRef('Page');
+  pageTitle.current = page?.title ?? pageTitle.current;
   useEffect(
     () => () => {
-      if (timer.current) void save();
+      if (!timer.current && !inFlight.current && !dirty()) return;
+      const text = latest.current;
+      const title = pageTitle.current;
+      void save().then(async (ok) => {
+        /* still open (the effect re-ran): the banner shows the refusal instead */
+        if (ok || mounted.current || latest.current !== text) return;
+        const name = await saveCopy(text, title);
+        if (name) notify('“' + title + '” changed elsewhere, so your unsaved changes are kept as “' + name + '”.');
+      });
     },
-    [save]
+    [save, saveCopy, notify]
   );
 
   const change = (text: string) => {
@@ -147,18 +268,30 @@ export function PageEditor(props: {
 
   /* ---------- what the page shows ---------- */
   const shown = editing ? draft : (page?.text ?? '');
-  const wanted = useMemo(() => embedsIn(parseMarkdown(shown)), [shown]);
+  /* the page's own embeds, and those of pages it embeds (drawn one level in) */
+  const wanted = useMemo(() => {
+    const own = embedsIn(parseMarkdown(shown));
+    const inner = own.flatMap((n) => {
+      const info = embeds[n];
+      return info?.kind === 'page' && info.text ? embedsIn(parseMarkdown(info.text)) : [];
+    });
+    return [...new Set([...own, ...inner])];
+  }, [shown, embeds]);
   useEffect(() => {
     const missing = wanted.filter((n) => !(n in embeds));
     if (!missing.length) return;
     const t = window.setTimeout(() => {
-      void window.matNotes.systems.embeds(props.vaultId, missing).then((got) => setEmbeds((e) => ({ ...e, ...got })));
+      void window.matNotes.systems.embeds(props.vaultId, missing).then((got) => {
+        /* a name with no answer (the vault went away) counts as missing, not asked again forever */
+        const none = Object.fromEntries(missing.filter((n) => !(n in got)).map((n) => [n, { kind: 'missing' } as EmbedInfo]));
+        setEmbeds((e) => ({ ...e, ...none, ...got }));
+      });
     }, 250);
     return () => window.clearTimeout(t);
   }, [wanted, embeds, props.vaultId]);
 
-  const pagePaths = useMemo(() => listing?.pages.map((p) => p.path) ?? [], [listing]);
-  const exists = useCallback((target: string) => !!resolvePage(target, pagePaths), [pagePaths]);
+  const resolver = useMemo(() => pageResolver(listing?.pages.map((p) => p.path) ?? []), [listing]);
+  const exists = useCallback((target: string) => !!resolver(target), [resolver]);
 
   const openLink = async (target: string) => {
     const found = await window.matNotes.systems.resolve(props.vaultId, target);
@@ -173,16 +306,9 @@ export function PageEditor(props: {
   };
 
   const keepCopy = async () => {
-    const stamp = new Date().toISOString().slice(0, 10);
-    const title = (page?.title ?? 'Page') + ' (my copy ' + stamp + ')';
-    const made = await window.matNotes.systems.ensurePage(props.vaultId, title);
-    if (!made.ok) return notify('The copy could not be made: ' + made.reason);
-    const read = await window.matNotes.systems.readPage(props.vaultId, made.path);
-    if ('error' in read) return notify('The copy could not be made: ' + read.error);
-    const r = await window.matNotes.systems.writePage(props.vaultId, made.path, latest.current, read.version);
-    if (!r.ok) return notify('The copy could not be saved: ' + r.reason);
-    notify('Your version is saved as “' + title + '”.');
-    await useSystems.getState().refresh();
+    const name = await saveCopy(latest.current, page?.title ?? 'Page');
+    if (!name) return;
+    notify('Your version is saved as “' + name + '”.');
     await load();
   };
 
@@ -195,7 +321,7 @@ export function PageEditor(props: {
   if (!page) return <div className={styles.pageBox} />;
 
   return (
-    <div className={styles.pageBox} data-testid="page-editor">
+    <div className={styles.pageBox} data-testid="page-editor" data-fresh={fresh}>
       <div className={styles.head}>
         <h2 className={styles.title} data-testid="page-title">
           {page.title}
@@ -233,8 +359,9 @@ export function PageEditor(props: {
             type="button"
             className="primary"
             onClick={async () => {
-              if (timer.current) await save();
-              setWantEdit(false);
+              /* a refused save stays in edit mode, so its banner and draft stay in view */
+              const ok = timer.current || inFlight.current || dirty() ? await save() : statusRef.current !== 'conflict' && statusRef.current !== 'gone';
+              if (ok) setWantEdit(false);
             }}
             data-testid="page-done"
           >
@@ -243,7 +370,7 @@ export function PageEditor(props: {
         )}
       </div>
 
-      {wantEdit && <LockBanner lock={lock} noun="page" testPrefix="page" className={styles.banner ?? ''} take={take} reload={load} />}
+      {wantEdit && <LockBanner lock={lock} noun="page" testPrefix="page" className={styles.banner ?? ''} take={take} reload={reloadKeeping} />}
       {wantEdit && (status === 'conflict' || status === 'gone') && (
         <div className={styles.banner} data-testid="page-conflict">
           <span>

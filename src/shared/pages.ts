@@ -54,8 +54,36 @@ export function titleOf(rel: string): string {
 export const pagePath = (title: string) => PAGES_DIR + '/' + cleanTitle(title) + '.md';
 export const mapPath = (name: string) => MAPS_DIR + '/' + cleanTitle(name) + '.canvas';
 
-/** Matching is by title, ignoring case, as Obsidian does on Windows. */
-export const sameTitle = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
+/*
+ * Matching is by title, ignoring case, as Obsidian does on Windows. One collator for all
+ * calls: localeCompare with options builds a new one each time, which made a big vault's
+ * backlinks take seconds.
+ */
+const collator = new Intl.Collator(undefined, { sensitivity: 'accent' });
+export const sameTitle = (a: string, b: string) => collator.compare(a, b) === 0;
+
+const fold = (s: string) => s.normalize('NFC').toLowerCase();
+
+/**
+ * A resolver over one list of pages, for resolving many links at once: the page a link or
+ * a title means, as resolvePage says, looked up rather than searched for.
+ */
+export function pageResolver(pages: readonly string[]): (target: string) => string | null {
+  const byTitle = new Map<string, string[]>();
+  const byPath = new Map<string, string[]>();
+  for (const p of pages) {
+    const t = fold(titleOf(p));
+    const k = fold(p.replace(/\.md$/i, ''));
+    (byTitle.get(t) ?? byTitle.set(t, []).get(t)!).push(p);
+    (byPath.get(k) ?? byPath.set(k, []).get(k)!).push(p);
+  }
+  for (const hits of byTitle.values()) hits.sort((a, b) => a.split('/').length - b.split('/').length || a.length - b.length);
+  return (target) => {
+    const t = target.replace(/\.md$/i, '').replace(/\\/g, '/');
+    if (t.includes('/')) return (byPath.get(fold(t)) ?? []).find((p) => sameTitle(p.replace(/\.md$/i, ''), t)) ?? null;
+    return (byTitle.get(fold(t)) ?? []).find((p) => sameTitle(titleOf(p), t)) ?? null;
+  };
+}
 
 /**
  * The page a link or a title means, among the vault's pages: the one whose path matches

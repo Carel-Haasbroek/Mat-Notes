@@ -182,6 +182,35 @@ export interface CutJob {
 export type CutResult = { ok: true; path: string; bytes: number } | { ok: false; error: { code: string; message: string } };
 
 /* One cut at a time; "Save all" is a loop of them in the window. */
+/*
+ * Moves the finished .part to its name. A sync client or virus scanner often holds a file
+ * just written for a moment (EPERM/EBUSY on Windows), so the move is tried again for a
+ * while, then as a copy, before minutes of encoding are given up.
+ */
+export async function settle(part: string, target: string, waits = [100, 250, 500, 1000, 2000, 4000]): Promise<boolean> {
+  for (let i = 0; ; i++) {
+    try {
+      fs.renameSync(part, target);
+      return true;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? '';
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(code) || i >= waits.length) break;
+      await new Promise((r) => setTimeout(r, waits[i]));
+    }
+  }
+  try {
+    fs.copyFileSync(part, target, fs.constants.COPYFILE_EXCL);
+  } catch {
+    return false;
+  }
+  try {
+    fs.unlinkSync(part);
+  } catch {
+    /* the clip is saved; the leftover .part goes when the holder lets go, or by hand */
+  }
+  return true;
+}
+
 export function createCutter(opts: { tools: Tools; onProgress?: (p: { id: string; phase: string; percent: number }) => void; freeBytes?: (dir: string) => number | null }) {
   const onProgress = opts.onProgress ?? (() => {});
   const freeBytes = opts.freeBytes ?? freeBytesOf;
@@ -275,9 +304,7 @@ export function createCutter(opts: { tools: Tools; onProgress?: (p: { id: string
     }
     /* the name was free when this started; make sure it still is */
     const target = fs.existsSync(final) || o.taken?.(final) ? uniquePath(o.outDir, base, '.mp4', taken) : final;
-    try {
-      fs.renameSync(part, target);
-    } catch {
+    if (!(await settle(part, target))) {
       discard();
       return fail('denied', 'The clip could not be saved to that folder.');
     }

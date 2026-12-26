@@ -23,6 +23,12 @@ export async function openLinkedPage(target: string, vaultId: string): Promise<v
       await useSystems.getState().refresh();
       return useSystems.getState().openPage(id, found);
     }
+    if (found && /\.canvas$/i.test(found)) {
+      await useSystems.getState().refresh();
+      return useSystems.getState().openMap(id, found);
+    }
+    /* a picture or other file of that name: there's nothing to open, and no page to make */
+    if (found) return notify('“' + target + '” is a file, not a page.');
   }
   const home = vaults.find((v) => v.id === vaultId && v.writable && v.available);
   if (!home) return notify('There’s no page called “' + target + '” yet.');
@@ -99,6 +105,8 @@ export function useReviewMentions(title: string): ReviewMention[] | null {
 /** Opens a session at a moment. */
 export async function openMoment(m: ReviewMention): Promise<void> {
   await useSessions.getState().open(m.entry);
+  /* its video missing, or finding it cancelled: no jump, or another session would take it */
+  if (useSessions.getState().current?.entry.key !== m.entry.key) return;
   useSessions.getState().requestJump(m.time);
 }
 
