@@ -12,7 +12,7 @@ import * as path from 'node:path';
 
 import { colorValue, lineOf, pagesOnMap, shapeOf, shapePath, type Canvas, type CanvasNode, type Side } from '../shared/canvas.ts';
 import { facingSides } from '../shared/mapEdits.ts';
-import { embedKind, parseMarkdown, youTube, type Block, type Inline } from '../shared/markdown.ts';
+import { decodeTarget, embedKind, parseMarkdown, youTube, type Block, type Inline } from '../shared/markdown.ts';
 import { resolvePage, titleOf } from '../shared/pages.ts';
 import { Systems } from './systems.ts';
 
@@ -118,13 +118,13 @@ export function buildPhoneExport(sys: Systems, rel: string): PhoneExport {
             const yt = youTube(n.src);
             if (yt) return '<a class="yt" href="https://www.youtube.com/watch?v=' + esc(yt.id) + (yt.start ? '&amp;t=' + yt.start : '') + '">▶ Watch on YouTube</a>';
             if (/^https?:\/\//i.test(n.src)) return '<a href="' + esc(n.src) + '">' + esc(n.alt || 'picture') + '</a>';
-            const src = picture(decodeURI(n.src));
+            const src = picture(decodeTarget(n.src));
             return src ? '<img src="' + src + '" alt="' + esc(n.alt) + '">' : '';
           }
           case 'link':
             if (/^https?:\/\//i.test(n.href)) return '<a href="' + esc(n.href) + '">' + inl(n.c) + '</a>';
             {
-              const id = idOf(decodeURI(n.href).replace(/\.md$/i, ''));
+              const id = idOf(decodeTarget(n.href).replace(/\.md$/i, ''));
               return id ? '<a href="#' + id + '">' + inl(n.c) + '</a>' : inl(n.c);
             }
         }

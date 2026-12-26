@@ -106,6 +106,8 @@ test('a page another coach is editing opens to read; a change made elsewhere is 
     await w.locator('[data-testid="page-row"][data-path="Pages/Back.md"]').click();
     await w.getByTestId('page-edit').click();
     await expect(w.getByTestId('page-source')).toHaveValue('Seatbelt.');
+    /* the page is read again once the lock is ours; the change comes after that */
+    await expect(w.getByTestId('page-editor')).toHaveAttribute('data-fresh', 'true');
     writeFileSync(join(pages, 'Back.md'), 'Seatbelt, hooks in. (from Obsidian)');
     await w.getByTestId('page-source').fill('Seatbelt, my version.');
     await expect(w.getByTestId('page-conflict')).toBeVisible();
@@ -115,6 +117,19 @@ test('a page another coach is editing opens to read; a change made elsewhere is 
     const copy = new Date().toISOString().slice(0, 10);
     expect(readFileSync(join(pages, 'Back (my copy ' + copy + ').md'), 'utf8')).toBe('Seatbelt, my version.');
     await expect(w.getByTestId('page-source')).toHaveValue('Seatbelt, hooks in. (from Obsidian)');
+
+    /* a second conflict the same day: Done keeps the banner in view, and the second copy
+       goes beside the first, never over it */
+    writeFileSync(join(pages, 'Back.md'), 'Second change from Obsidian.');
+    await w.getByTestId('page-source').fill('My second version.');
+    await expect(w.getByTestId('page-conflict')).toBeVisible();
+    await w.getByTestId('page-done').click();
+    await expect(w.getByTestId('page-conflict')).toBeVisible();
+    await w.getByTestId('page-keep-copy').click();
+    await expect(w.getByTestId('page-conflict')).toHaveCount(0);
+    expect(readFileSync(join(pages, 'Back (my copy ' + copy + ').md'), 'utf8')).toBe('Seatbelt, my version.');
+    expect(readFileSync(join(pages, 'Back (my copy ' + copy + ') 2.md'), 'utf8')).toBe('My second version.');
+    expect(readFileSync(join(pages, 'Back.md'), 'utf8')).toBe('Second change from Obsidian.');
   } finally {
     await run.close();
   }

@@ -15,7 +15,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { pagesOnMap, parseCanvas, serializeCanvas, emptyCanvas } from '../shared/canvas.ts';
-import { MAPS_DIR, NEW_PAGE_TEXT, PAGES_DIR, cleanTitle, linksIn, mapPath, pagePath, resolvePage, sameTitle, titleOf, titleProblem } from '../shared/pages.ts';
+import { MAPS_DIR, NEW_PAGE_TEXT, PAGES_DIR, cleanTitle, linksIn, mapPath, pagePath, pageResolver, resolvePage, sameTitle, titleOf, titleProblem } from '../shared/pages.ts';
 import type { GraphData, SystemsFile, SystemsListing, MapRead, SaveResult } from '../shared/api.ts';
 import { writableDir } from './storage/vaults.ts';
 
@@ -265,23 +265,30 @@ export class Systems {
   resolveFile(name: string, files = this.allFiles()): string | null {
     const target = name.replace(/\\/g, '/').replace(/^\/+/, '');
     if (!target) return null;
-    const wanted = /\.[A-Za-z0-9]{1,5}$/.test(target) ? target : target + '.md';
-    const lower = wanted.toLowerCase();
-    if (wanted.includes('/')) return files.find((f) => f.toLowerCase() === lower) ?? null;
-    const hits = files.filter((f) => f.slice(f.lastIndexOf('/') + 1).toLowerCase() === lower);
-    hits.sort((a, b) => a.split('/').length - b.split('/').length || a.length - b.length);
-    return hits[0] ?? null;
+    const find = (wanted: string): string | null => {
+      const lower = wanted.toLowerCase();
+      if (wanted.includes('/')) return files.find((f) => f.toLowerCase() === lower) ?? null;
+      const hits = files.filter((f) => f.slice(f.lastIndexOf('/') + 1).toLowerCase() === lower);
+      hits.sort((a, b) => a.split('/').length - b.split('/').length || a.length - b.length);
+      return hits[0] ?? null;
+    };
+    /*
+     * The name as written if a file has it (grip.png, Side control.canvas), else a page of
+     * that name: "Level 1.1" and "Armbar 2.0" are pages, not files with odd extensions.
+     */
+    if (/\.md$/i.test(target)) return find(target);
+    return find(target) ?? find(target + '.md');
   }
 
   /** The pages that link to a page, and the maps it is on. */
   backlinks(rel: string): { pages: SystemsFile[]; maps: SystemsFile[] } {
     const listing = this.list();
-    const all = listing.pages.map((p) => p.path);
+    const resolve = pageResolver(listing.pages.map((p) => p.path));
     const pages = listing.pages.filter((p) => {
       if (p.path === rel) return false;
       try {
         const text = fs.readFileSync(this.full(p.path), 'utf8');
-        return linksIn(text).some((t) => resolvePage(t, all) === rel);
+        return linksIn(text).some((t) => resolve(t) === rel);
       } catch {
         return false;
       }
@@ -302,7 +309,7 @@ export class Systems {
    */
   graph(): GraphData {
     const listing = this.list();
-    const all = listing.pages.map((p) => p.path);
+    const resolve = pageResolver(listing.pages.map((p) => p.path));
     const nodes: GraphData['nodes'] = listing.pages.map((p) => ({ id: p.path, title: p.title, kind: 'page' as const }));
     const links: GraphData['links'] = [];
     const missing = new Map<string, string>();
@@ -322,7 +329,7 @@ export class Systems {
       }
       for (const t of linksIn(text)) {
         if (/\.(png|jpe?g|gif|webp|svg|bmp|avif|mp4|webm|mov|m4v|mkv|mp3|wav|m4a|ogg|flac|pdf|canvas)$/i.test(t)) continue;
-        const to = resolvePage(t, all);
+        const to = resolve(t);
         if (to) add(p.path, to);
         else {
           const key = 'missing:' + t.toLowerCase();
@@ -336,7 +343,7 @@ export class Systems {
       nodes.push({ id: m.path, title: m.title, kind: 'map' });
       try {
         for (const p of pagesOnMap(parseCanvas(fs.readFileSync(this.full(m.path), 'utf8')).canvas)) {
-          const to = resolvePage(p, all);
+          const to = resolve(p);
           if (to) add(m.path, to);
         }
       } catch {

@@ -18,6 +18,7 @@ import { createDownloader } from './video/ytdl.ts';
 import type { Services } from './ipc.ts';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const PREFS_KEY = 'vnotes:prefs';
 
 /*
  * App tests never reach the network: a build run from source may be handed a stand-in for
@@ -54,16 +55,46 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
     onProgress: (p) => send({ kind: 'download', id: p.id, phase: p.phase, percent: p.percent ?? null, speed: p.speed ?? null, eta: p.eta ?? null })
   });
   const cutter = createCutter({ tools, onProgress: (p) => send({ kind: 'cut', id: p.id, phase: p.phase, percent: p.percent }) });
+  /* jobs under way, so quitting can wait for them to stop */
+  const running = new Set<Promise<unknown>>();
+  const track = <T,>(p: Promise<T>): Promise<T> => {
+    running.add(p);
+    void p.finally(() => running.delete(p)).catch(() => undefined);
+    return p;
+  };
   /* files this run saved, which Explorer may be asked to show */
   const made = new Set<string>();
 
   const defaultDir = (): string => testVideos ?? path.join(app.getPath('videos'), 'Mat Notes');
 
+  /*
+   * The folders a download or a clip may be written to: the default one, one the user
+   * picked in this run's folder dialog, or one saved in the preferences when the app
+   * started (picked in an earlier run). The window can't name any other folder.
+   */
+  const chosen = new Set<string>();
+  const fold = (d: string): string => path.resolve(d).toLowerCase();
+  try {
+    const prefs: unknown = JSON.parse(String(s.store.get(PREFS_KEY) ?? '{}'));
+    if (prefs && typeof prefs === 'object')
+      for (const k of ['downloadDir', 'clipFolder']) {
+        const d = (prefs as Record<string, unknown>)[k];
+        if (typeof d === 'string' && d && path.isAbsolute(d)) chosen.add(fold(d));
+      }
+  } catch {
+    /* unreadable preferences: only the default and newly picked folders */
+  }
+  const allowedFolder = (d: string): boolean => !!d && path.isAbsolute(d) && (chosen.has(fold(d)) || fold(d) === fold(defaultDir()));
+
   ipcMain.handle(C.editorStatus, () => tools.status());
   ipcMain.handle(C.editorUpdate, () => tools.updateYtdlp());
   ipcMain.handle(C.editorProbe, (_e, link: unknown) => downloader.probe(str(link)));
   ipcMain.handle(C.editorDefaultDir, () => defaultDir());
-  ipcMain.handle(C.editorPickFolder, (_e, title: unknown) => pick(str(title) || 'Choose a folder'));
+  ipcMain.handle(C.editorPickFolder, async (_e, title: unknown) => {
+    const d = await pick(str(title) || 'Choose a folder');
+    if (d) chosen.add(fold(d));
+    return d;
+  });
   ipcMain.handle(C.editorCancelDownload, () => {
     downloader.cancel();
     return true;
@@ -75,7 +106,8 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
 
   ipcMain.handle(C.editorDownload, async (_e, link: unknown, height: unknown, dir: unknown, expected: unknown) => {
     const folder = str(dir) || defaultDir();
-    const r = await downloader.start(str(link), { dir: folder, height: Number(height) || 1080, expectedBytes: Number(expected) || 0 });
+    if (!allowedFolder(folder)) return { ok: false, error: { code: 'folder', message: 'Choose the folder to save downloads into again.' } };
+    const r = await track(downloader.start(str(link), { dir: folder, height: Number(height) || 1080, expectedBytes: Number(expected) || 0 }));
     if (!r.ok) return r;
     const video = describeVideo(r.path);
     if (!video) return { ok: false, error: { code: 'failed', message: 'The download finished but the file could not be opened.' } };
@@ -95,6 +127,7 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
     if (q.place === 'folder') {
       outDir = str(q.folder);
       if (!outDir || !path.isAbsolute(outDir)) return fail('folder', 'Choose a folder to save clips into.');
+      if (!allowedFolder(outDir)) return fail('folder', 'Choose the folder to save clips into again.');
     } else {
       if (!v || !s.vaults.available(v)) return fail('folder', 'That vault’s folder isn’t there.');
       if (q.place === 'systems') {
@@ -109,7 +142,7 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
         outDir = path.join(v.path, 'Clips', safeClipName(q.sessionName, 'Session'));
       }
     }
-    const r = await cutter.cut({
+    const r = await track(cutter.cut({
       id: str(q.id),
       src,
       start: Number(q.start),
@@ -119,7 +152,7 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
       rotation: Number(q.rotation) || 0,
       edit: q.edit ?? null,
       taken
-    });
+    }));
     if (!r.ok) return r;
     made.add(path.resolve(r.path));
     return q.place === 'systems' ? { ...r, embed: '![[' + path.basename(r.path) + ']]' } : r;
@@ -132,9 +165,18 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
     return true;
   });
 
-  app.on('before-quit', () => {
+  /*
+   * Quitting mid-job: stop the job and let it tidy away its half-written .part (in a shared
+   * vault it would sync to every coach), then quit. Never waits more than a few seconds.
+   */
+  let quitting = false;
+  app.on('before-quit', (e) => {
+    if (!running.size || quitting) return;
+    quitting = true;
+    e.preventDefault();
     downloader.cancel();
     cutter.cancel();
+    void Promise.race([Promise.allSettled([...running]), new Promise((r) => setTimeout(r, 5000))]).then(() => app.quit());
   });
 }
 

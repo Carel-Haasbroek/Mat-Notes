@@ -37,6 +37,12 @@ export interface Prefs {
   clipPlace: 'vault' | 'systems' | 'folder';
   /** the folder, when clipPlace is 'folder' */
   clipFolder: string;
+  /**
+   * session key -> a downloaded copy of its video on this computer, for cutting clips.
+   * Kept here, not in the shared session list, because the path only means something
+   * on this machine.
+   */
+  localCopies: Record<string, string>;
 }
 
 export const HOLD_MIN = 0.01;
@@ -66,6 +72,13 @@ export const NAME_MAX = 40;
 
 function text(v: unknown): string {
   return typeof v === 'string' ? v : '';
+}
+
+function stringMap(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (v && typeof v === 'object' && !Array.isArray(v))
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (typeof x === 'string' && x) out[k] = x;
+  return out;
 }
 
 /** A fresh install id, as Video Notes made them: four base-36 characters. */
@@ -103,7 +116,8 @@ export function parsePrefs(raw: string | null, random?: () => number): { prefs: 
     muted: !!stored.muted,
     downloadDir: text(stored.downloadDir),
     clipPlace: stored.clipPlace === 'systems' || stored.clipPlace === 'folder' ? stored.clipPlace : 'vault',
-    clipFolder: text(stored.clipFolder)
+    clipFolder: text(stored.clipFolder),
+    localCopies: stringMap(stored.localCopies)
   };
   /* a new install id has to be saved at once, or the next start would make another */
   return { prefs, stored, changed: prefs.authorId !== stored.authorId };

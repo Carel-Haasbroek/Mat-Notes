@@ -40,6 +40,8 @@ export interface NewSessionPlace {
 
 export interface SessionsState {
   library: LibraryEntry[];
+  /** true once the list has been read from the vaults; nothing saves it before then */
+  loaded: boolean;
   /** the open session's notes, as the Review page last read or saved them */
   notes: Note[];
   /** bumped to have the Review page read its notes again (after an import) */
@@ -58,6 +60,8 @@ export interface SessionsState {
   newOpen: boolean;
 
   load(): Promise<void>;
+  /** reads the list if nothing has yet, so a change is made to the real list */
+  ensureLoaded(): Promise<void>;
   setFilter(q: string): void;
   toggle(path: string): void;
   setNewOpen(open: boolean): void;
@@ -95,7 +99,13 @@ const notify = (text: string) => useApp.getState().notify(text);
 const firstVault = () => useApp.getState().vaults[0]?.id ?? '';
 
 export const useSessions = create<SessionsState>((set, get) => {
+  let loading: Promise<void> | null = null;
   async function save(library: LibraryEntry[]): Promise<void> {
+    /* a list that was never read is not the coach's list: saving it would replace theirs */
+    if (!get().loaded) {
+      notify('The session list has not been read yet, so nothing was saved. Try again.');
+      return;
+    }
     set({ library });
     const ok = await api().store.set(LIB_KEY, JSON.stringify(library));
     if (!ok) notify('The session list could not be saved. Is the vault read-only?');
@@ -128,6 +138,8 @@ export const useSessions = create<SessionsState>((set, get) => {
 
   /* Registers the session and makes it the open one, then shows it in Review. */
   async function begin(source: SourceInfo, extra: { video?: VideoFile; folder?: string; name?: string; stay?: boolean }): Promise<void> {
+    await get().ensureLoaded();
+    if (!get().loaded) return;
     const library = touchLibrary(get().library, source, { folder: extra.folder, name: extra.name });
     await save(library);
     const entry = library[0]!;
@@ -157,6 +169,7 @@ export const useSessions = create<SessionsState>((set, get) => {
 
   return {
     library: [],
+    loaded: false,
     notes: [],
     reloadSeq: 0,
     jump: null,
@@ -183,10 +196,14 @@ export const useSessions = create<SessionsState>((set, get) => {
 
     async load() {
       const raw = await api().store.get(LIB_KEY);
-      set({ library: parseLibrary(raw) });
+      set({ library: parseLibrary(raw), loaded: true });
       await loadFolders();
       /* folders chosen for sessions that have since been saved to disk */
       for (const e of get().library.filter((x) => typeof x.placeIn === 'string')) await place(e);
+    },
+
+    async ensureLoaded() {
+      if (!get().loaded) await (loading ??= get().load().finally(() => (loading = null)));
     },
 
     setFilter(filter) {
@@ -356,8 +373,9 @@ export const useSessions = create<SessionsState>((set, get) => {
     },
 
     async setLocalCopy(key, path) {
-      await save(get().library.map((e) => (e.key === key ? { ...e, localCopy: path } : e)));
-      follow(key);
+      /* this computer's path, so it goes in this computer's preferences, not the shared list */
+      const app = useApp.getState();
+      await app.setPrefs({ localCopies: { ...app.prefs.localCopies, [key]: path } });
     },
 
     async setRotation(key, deg) {

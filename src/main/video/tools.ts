@@ -137,6 +137,10 @@ export class Tools {
     const t = this.find(name);
     const p = t ? this.probe(name, t) : Promise.resolve('');
     this.versions.set(name, p);
+    /* a probe that failed or timed out (a slow first start) is asked again next time */
+    void p.then((v) => {
+      if (!v && this.versions.get(name) === p) this.versions.delete(name);
+    });
     return p;
   }
 
