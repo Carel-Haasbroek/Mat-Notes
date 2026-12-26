@@ -44,12 +44,11 @@ interface Source {
 }
 
 /* ====================================================================================
- * Clips: marking stretches of the open session and cutting them out as videos.
+ * Clipper: marking stretches of the open session and cutting them out as videos.
  * ==================================================================================== */
-export function ClipsPage(props: { active: boolean }) {
+export function ClipperPage(props: { active: boolean }) {
   const current = useSessions((s) => s.current);
-  const library = useSessions((s) => s.library);
-  const openSession = useSessions((s) => s.open);
+  const setLocalCopy = useSessions((s) => s.setLocalCopy);
   const showSubTab = useApp((s) => s.showSubTab);
   const prefs = useApp((s) => s.prefs);
   const setPrefs = useApp((s) => s.setPrefs);
@@ -384,6 +383,18 @@ export function ClipsPage(props: { active: boolean }) {
     if (dir) await setPrefs({ clipFolder: dir, clipPlace: 'folder' });
   };
 
+  /* ---------- opening a video already on this computer ---------- */
+  const openVideoFile = async (): Promise<void> => {
+    const file = await window.matNotes.video.open();
+    if (file) await useSessions.getState().openVideo(file);
+  };
+  /* a YouTube session whose video was downloaded some other way */
+  const findLocalCopy = async (): Promise<void> => {
+    if (!key) return;
+    const file = await window.matNotes.video.open();
+    if (file) await setLocalCopy(key, file.path);
+  };
+
   /* ---------- keys: I and O mark, space plays ---------- */
   useEffect(() => {
     if (!props.active) return;
@@ -402,26 +413,19 @@ export function ClipsPage(props: { active: boolean }) {
   });
 
   /* ---------- no session, or nothing to cut from ---------- */
-  const recent = library.filter((e) => e.kind === 'file' || !!prefs.localCopies[e.key] || typeof e.localCopy === 'string').slice(0, 8);
   if (!entry) {
     return (
       <div className={styles.empty} data-testid="clips-none">
-        <h3>Cut clips from a session</h3>
-        <p>Open a session, mark where each clip starts and ends, then save the clips as videos to share.</p>
-        {recent.length > 0 && (
-          <ul className={styles.recent}>
-            {recent.map((e) => (
-              <li key={e.key}>
-                <button type="button" onClick={() => void openSession(e, { stay: true })} data-testid="clips-open-session">
-                  {entryName(e)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button type="button" onClick={() => showSubTab('review', 'sessions')}>
-          All sessions…
-        </button>
+        <h3>Cut clips from a video</h3>
+        <p>Pick a video in Clips, or open one from this computer, then mark where each clip starts and ends and save the clips as videos to share.</p>
+        <div className={styles.row}>
+          <button type="button" className="primary" onClick={() => showSubTab('editor', 'clips')} data-testid="clipper-to-clips">
+            Choose a video…
+          </button>
+          <button type="button" onClick={() => void openVideoFile()} data-testid="clips-open-file">
+            Open a video file…
+          </button>
+        </div>
       </div>
     );
   }
@@ -440,6 +444,12 @@ export function ClipsPage(props: { active: boolean }) {
           data-testid="clips-download"
         >
           Download this video
+        </button>
+        <button type="button" onClick={() => void findLocalCopy()} data-testid="clips-find-copy">
+          I already have it: find the file…
+        </button>
+        <button type="button" onClick={() => void openVideoFile()} data-testid="clips-open-file">
+          Open a different video…
         </button>
       </div>
     );
@@ -469,11 +479,23 @@ export function ClipsPage(props: { active: boolean }) {
             </label>
           )}
           {clip && <span className={styles.dim}>Showing “{clip.name}” from {source.label}</span>}
+          <button type="button" className={styles.push} onClick={() => void openVideoFile()} data-testid="editor-open-file">
+            Open a video…
+          </button>
         </div>
 
         <div className={styles.stage} ref={setStageEl} data-testid="editor-stage">
           <video ref={bindVideo} className={styles.video} style={videoStyle} playsInline preload="metadata" data-testid="editor-video" />
-          {!source.video && <p className={styles.missing}>{source.id === MAIN ? 'The session’s video isn’t on this computer.' : 'This angle’s video isn’t on this computer.'}</p>}
+          {!source.video && (
+            <div className={styles.missing}>
+              <p>{source.id === MAIN ? 'The session’s video isn’t on this computer.' : 'This angle’s video isn’t on this computer.'}</p>
+              {source.id === MAIN && entry.kind === 'file' && (
+                <button type="button" onClick={() => void useSessions.getState().relocate(entry, { stay: true })} data-testid="editor-find-video">
+                  Find the video…
+                </button>
+              )}
+            </div>
+          )}
           {clip && edit?.crop && natural && (
             <CropBox
               frame={frame}
@@ -945,7 +967,7 @@ export function DownloadPage(props: { active: boolean }) {
                 className="primary"
                 onClick={async () => {
                   await setLocalCopy(current!.entry.key, file.path);
-                  showSubTab('editor', 'clips');
+                  showSubTab('editor', 'clipper');
                 }}
                 data-testid="download-use-copy"
               >

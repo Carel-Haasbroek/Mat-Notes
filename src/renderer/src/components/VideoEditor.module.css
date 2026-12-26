@@ -78,8 +78,14 @@
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
   color: var(--text-dim);
+  margin: 0;
+}
+
+.missing p {
   margin: 0;
 }
 
@@ -364,4 +370,9 @@
   align-items: center;
   gap: 10px;
   margin-top: 10px;
+}
+
+/* pushes the rest of a row to its right-hand end */
+.push {
+  margin-left: auto;
 }

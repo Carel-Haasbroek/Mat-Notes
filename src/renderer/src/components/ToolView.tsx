@@ -7,7 +7,8 @@ import { MapsPage, PagesPage } from './RecapLists';
 import { ReviewPage } from './ReviewPage';
 import { SessionsPage } from './SessionsPage';
 import { SummaryPage } from './SummaryPage';
-import { ClipsPage, DownloadPage } from './VideoEditor';
+import { ClipperPage, DownloadPage } from './VideoEditor';
+import { ClipsPage } from './VideoLibrary';
 import styles from './Shell.module.css';
 
 /* What each sub-tab will hold, until it does. */
@@ -24,6 +25,7 @@ const PAGES: Record<string, (active: boolean) => React.ReactNode> = {
   'recap/graph': (active) => <GraphPage active={active} />,
   'recap/pages': (active) => <PagesPage active={active} />,
   'editor/clips': (active) => <ClipsPage active={active} />,
+  'editor/clipper': (active) => <ClipperPage active={active} />,
   'editor/download': (active) => <DownloadPage active={active} />
 };
 
@@ -56,7 +58,7 @@ export function ToolView(props: { tool: ToolId; active: boolean }) {
         const shown = t.id === active.id;
         if (!page && !shown) return null;
         return (
-          <section key={t.id} className={`${styles.page} ${t.id === 'review' || t.id === 'editor' || t.id === 'study' || t.id === 'graph' || t.id === 'clips' ? styles.fullPage : ''}`} hidden={!shown} data-testid={`page-${tool.id}-${t.id}`}>
+          <section key={t.id} className={`${styles.page} ${t.id === 'review' || t.id === 'editor' || t.id === 'study' || t.id === 'graph' || t.id === 'clipper' ? styles.fullPage : ''}`} hidden={!shown} data-testid={`page-${tool.id}-${t.id}`}>
             {page ? (
               page(shown && props.active)
             ) : (

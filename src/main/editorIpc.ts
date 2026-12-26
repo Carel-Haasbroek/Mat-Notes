@@ -10,7 +10,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, ipcMain, shell } from 'electron';
-import { Channels as C, type CutAnswer, type CutRequest, type EditorProgress, type VideoFile } from '@shared/api';
+import { Channels as C, type CutAnswer, type CutRequest, type EditorProgress, type ListedVideo, type VideoFile } from '@shared/api';
 import { Systems } from './systems.ts';
 import { createCutter, safeClipName } from './video/clipExport.ts';
 import { Tools } from './video/tools.ts';
@@ -18,6 +18,36 @@ import { createDownloader } from './video/ytdl.ts';
 import type { Services } from './ipc.ts';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const VIDEO = /\.(mp4|m4v|mov|mkv|webm|avi)$/i;
+const MOST = 500;
+
+/* the videos directly in a folder (or one level down), newest first; never a half-written .part */
+function videosIn(dir: string, depth: number): { file: string; modified: number }[] {
+  const out: { file: string; modified: number }[] = [];
+  const walk = (d: string, left: number): void => {
+    let names: fs.Dirent[];
+    try {
+      names = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of names) {
+      if (out.length >= MOST) return;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) {
+        if (left > 0 && !e.name.startsWith('.')) walk(p, left - 1);
+      } else if (e.isFile() && VIDEO.test(e.name)) {
+        try {
+          out.push({ file: p, modified: fs.statSync(p).mtimeMs });
+        } catch {
+          /* gone while listing */
+        }
+      }
+    }
+  };
+  walk(dir, depth);
+  return out.sort((a, b) => b.modified - a.modified);
+}
 const PREFS_KEY = 'vnotes:prefs';
 
 /*
@@ -156,6 +186,49 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
     if (!r.ok) return r;
     made.add(path.resolve(r.path));
     return q.place === 'systems' ? { ...r, embed: '![[' + path.basename(r.path) + ']]' } : r;
+  });
+
+  /*
+   * What the Clips page lists: only the app's own folders (the downloads folder, a clip
+   * folder the user chose, and each vault's Clips and Attachments), never anywhere else.
+   */
+  ipcMain.handle(C.editorList, () => {
+    let prefs: Record<string, unknown> = {};
+    try {
+      const p: unknown = JSON.parse(String(s.store.get(PREFS_KEY) ?? '{}'));
+      if (p && typeof p === 'object') prefs = p as Record<string, unknown>;
+    } catch {
+      /* unreadable preferences: the default folder only */
+    }
+    const listed = (found: { file: string; modified: number }[], group: (f: string) => string): ListedVideo[] => {
+      const out: ListedVideo[] = [];
+      for (const f of found) {
+        const v = describeVideo(f.file);
+        if (!v) continue;
+        made.add(path.resolve(f.file));
+        out.push({ ...v, modified: f.modified, group: group(f.file) });
+      }
+      return out;
+    };
+    const dl = str(prefs.downloadDir);
+    const downloads = listed(videosIn(dl && allowedFolder(dl) ? dl : defaultDir(), 0), () => 'Downloads');
+    const clips: ListedVideo[] = [];
+    const seen = new Set<string>();
+    const add = (vs: ListedVideo[]): void => {
+      for (const v of vs) if (!seen.has(fold(v.path))) (seen.add(fold(v.path)), clips.push(v));
+    };
+    for (const info of s.vaults.list()) {
+      const v = s.vaults.byId(info.id);
+      if (!v || !s.vaults.available(v)) continue;
+      const own = path.join(v.path, 'Clips');
+      add(listed(videosIn(own, 1), (f) => info.name + ' · ' + (path.dirname(f) === own ? 'Clips' : path.basename(path.dirname(f)))));
+      const attachments = path.join(new Systems(v.path).root, 'Attachments');
+      add(listed(videosIn(attachments, 0), () => info.name + ' · pages’ attachments'));
+    }
+    const cf = str(prefs.clipFolder);
+    if (cf && allowedFolder(cf)) add(listed(videosIn(cf, 0), () => path.basename(cf)));
+    clips.sort((a, b) => b.modified - a.modified);
+    return { downloads, clips: clips.slice(0, MOST) };
   });
 
   ipcMain.handle(C.editorReveal, (_e, file: unknown) => {
