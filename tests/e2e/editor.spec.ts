@@ -58,6 +58,8 @@ test('a clip is marked, edited and saved as a video, into the vault or beside th
   const w = run.window;
   try {
     await w.getByTestId('tool-editor').click();
+    await expect(w.getByTestId('clips-library')).toBeVisible();
+    await w.getByTestId('subtab-clipper').click();
     await expect(w.getByTestId('clips-none')).toBeVisible();
 
     await w.getByTestId('tab-home').click();
@@ -111,6 +113,16 @@ test('a clip is marked, edited and saved as a video, into the vault or beside th
     await expect(w.getByTestId('clip-row')).toHaveCount(0);
     await expect.poll(() => storedClips(join(run.userData, 'Notes', 'Sessions')).length).toBe(0);
     expect(existsSync(join(run.userData, 'Notes', 'Clips', 'Joe round 1', 'Arm drag.mp4'))).toBe(true);
+
+    /* Clips lists the session and every clip saved, wherever it went */
+    await w.getByTestId('subtab-clips').click();
+    await expect(w.getByTestId('library-session')).toHaveCount(1);
+    await expect(w.getByTestId('library-clip')).toHaveCount(3);
+    await expect(w.getByTestId('library-clip').first()).toContainText('Arm drag');
+    if (process.env.MAT_NOTES_SHOTS) await w.screenshot({ path: join(process.env.MAT_NOTES_SHOTS, 'library.png') });
+    await w.getByTestId('library-play').first().click();
+    await expect(w.getByTestId('library-player')).toBeVisible();
+    await w.getByTestId('library-player-close').click();
   } finally {
     await run.close();
   }
@@ -159,8 +171,40 @@ test('a YouTube video is downloaded and opened as a session', async () => {
     /* the new session is added to the list on disk, never written over it */
     await expect.poll(() => listedNames(run.userData)).toEqual(['Earlier session', 'Sub Kings : 25 Dec / Final']);
     await w.getByTestId('tab-editor').click();
-    await w.getByTestId('subtab-clips').click();
+    await w.getByTestId('subtab-clipper').click();
     await expect(w.getByTestId('editor-time')).toContainText('/ 0:05');
+
+    /* Clips lists the download, and knows which session it belongs to */
+    await w.getByTestId('subtab-clips').click();
+    await expect(w.getByTestId('library-download')).toHaveCount(1);
+    await expect(w.getByTestId('library-download')).toContainText('Sub Kings : 25 Dec / Final');
+  } finally {
+    await run.close();
+  }
+});
+
+test('a video already on the computer opens straight in the editor, once', async () => {
+  const run = await launch({ picks: [TINY, TINY] });
+  const w = run.window;
+  try {
+    await w.getByTestId('tool-editor').click();
+    await expect(w.getByTestId('clips-library')).toBeVisible();
+    await w.getByTestId('library-open-file').click();
+    /* it stays in the editor, ready to mark clips */
+    await expect(w.getByTestId('clips-page')).toBeVisible();
+    await expect(w.getByTestId('editor-time')).toContainText('/ 0:05');
+    await expect.poll(() => listedNames(run.userData)).toEqual(['tiny.mp4']);
+
+    /* the same file again opens the session it already has, not a second one */
+    await w.getByTestId('editor-open-file').click();
+    await expect(w.getByTestId('clips-page')).toBeVisible();
+    await expect.poll(() => listedNames(run.userData)).toEqual(['tiny.mp4']);
+
+    /* and Clips lists it, ready to open again */
+    await w.getByTestId('subtab-clips').click();
+    await expect(w.getByTestId('library-session')).toHaveCount(1);
+    await w.getByTestId('library-session-open').click();
+    await expect(w.getByTestId('clips-page')).toBeVisible();
   } finally {
     await run.close();
   }

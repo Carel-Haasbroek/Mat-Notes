@@ -73,10 +73,13 @@ export interface SessionsState {
   /** opens it and shows it in Review; `stay` opens it without leaving the page shown */
   open(entry: LibraryEntry, opts?: { stay?: boolean }): Promise<void>;
   /** a video file already on this computer (a download), opened as a new session */
-  newFromVideo(file: VideoFile, place: NewSessionPlace): Promise<void>;
+  newFromVideo(file: VideoFile, place: NewSessionPlace, opts?: { stay?: boolean }): Promise<void>;
   /** a downloaded copy of a YouTube session's video, for cutting clips from */
   setLocalCopy(key: string, path: string): Promise<void>;
-  relocate(entry: LibraryEntry): Promise<void>;
+  /** opens a video file on this computer in the Video editor: as the session it already
+      belongs to (a YouTube session's downloaded copy, or the same file), or as a new one */
+  openVideo(file: VideoFile): Promise<boolean>;
+  relocate(entry: LibraryEntry, opts?: { stay?: boolean }): Promise<void>;
   rename(entry: LibraryEntry, name: string): Promise<void>;
   setFolder(entry: LibraryEntry, folder: string): Promise<void>;
   moveToVault(entry: LibraryEntry, vaultId: string, folder: string): Promise<void>;
@@ -281,7 +284,7 @@ export const useSessions = create<SessionsState>((set, get) => {
       await get().relocate(entry);
     },
 
-    async relocate(entry) {
+    async relocate(entry, opts) {
       const file = await api().video.open();
       if (!file) return;
       const vaultId = vaultOfEntry(entry, firstVault());
@@ -290,7 +293,7 @@ export const useSessions = create<SessionsState>((set, get) => {
       if (source.key !== entry.key && innerKey(source.key) !== innerKey(entry.key)) {
         notify('That is a different file, so it opens as a new session. “' + entryName(entry) + '” still needs its own video.');
       }
-      await begin(source, { video: file });
+      await begin(source, { video: file, stay: !!opts?.stay });
     },
 
     async rename(entry, raw) {
@@ -368,14 +371,35 @@ export const useSessions = create<SessionsState>((set, get) => {
       }
     },
 
-    async newFromVideo(file, placeIn) {
-      await begin(fileSource(file, placeIn.vaultId), { video: file, folder: placeIn.folder, name: placeIn.name });
+    async newFromVideo(file, placeIn, opts) {
+      await begin(fileSource(file, placeIn.vaultId), { video: file, folder: placeIn.folder, name: placeIn.name, stay: !!opts?.stay });
     },
 
     async setLocalCopy(key, path) {
       /* this computer's path, so it goes in this computer's preferences, not the shared list */
       const app = useApp.getState();
       await app.setPrefs({ localCopies: { ...app.prefs.localCopies, [key]: path } });
+    },
+
+    async openVideo(file) {
+      await get().ensureLoaded();
+      const copies = useApp.getState().prefs.localCopies;
+      const same = (a: string | null | undefined): boolean => !!a && a.toLowerCase() === file.path.toLowerCase();
+      const copyOf = get().library.find((e) => same(copies[e.key]) || (typeof e.localCopy === 'string' && same(e.localCopy)));
+      if (copyOf) {
+        await get().open(copyOf, { stay: true });
+        return true;
+      }
+      const known = get().library.find((e) => e.kind === 'file' && e.fileName === file.name && e.fileSize === file.size);
+      const vaults = useApp.getState().vaults;
+      const vault = vaults.find((v) => v.isDefault && v.writable) ?? vaults.find((v) => v.writable);
+      const vaultId = known ? vaultOfEntry(known, firstVault()) : vault?.id;
+      if (!vaultId) {
+        notify('There is no vault you can write to, so a new session can’t be made.');
+        return false;
+      }
+      await begin(fileSource(file, vaultId), { video: file, stay: true });
+      return true;
     },
 
     async setRotation(key, deg) {

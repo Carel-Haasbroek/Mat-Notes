@@ -27,7 +27,7 @@ describe('the tool list', () => {
 
   it('has every tool live', () => {
     expect(TOOLS.filter((t) => t.ready).map((t) => t.id)).toEqual(['review', 'recap', 'editor']);
-    expect(TOOLS.find((t) => t.id === 'editor')!.tabs.map((t) => t.name)).toEqual(['Clips', 'Download']);
+    expect(TOOLS.find((t) => t.id === 'editor')!.tabs.map((t) => t.name)).toEqual(['Clips', 'Clipper', 'Downloader']);
     expect(TOOLS.find((t) => t.id === 'review')!.tabs.map((t) => t.name)).toEqual(['Sessions', 'Review', 'Summary']);
   });
 });

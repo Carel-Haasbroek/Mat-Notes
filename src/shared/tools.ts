@@ -54,7 +54,8 @@ export const TOOLS: readonly Tool[] = [
     ready: true,
     tabs: [
       { id: 'clips', name: 'Clips' },
-      { id: 'download', name: 'Download' }
+      { id: 'clipper', name: 'Clipper' },
+      { id: 'download', name: 'Downloader' }
     ]
   }
 ];

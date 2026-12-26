@@ -356,6 +356,14 @@ export type CutAnswer =
   | { ok: true; path: string; bytes: number; /** for place 'systems': what to put in a page */ embed?: string }
   | { ok: false; error: VideoError };
 
+/** a video found in the downloads folder or among saved clips, ready to play */
+export interface ListedVideo extends VideoFile {
+  /** last changed, ms since 1970 */
+  modified: number;
+  /** where it is, in words: "Downloads", or the vault and session a clip was cut from */
+  group: string;
+}
+
 export interface EditorApi {
   status(): Promise<ToolStatus>;
   /** fetches a newer yt-dlp; only ever when the person clicks for it */
@@ -370,8 +378,10 @@ export interface EditorApi {
   pickFolder(title: string): Promise<string | null>;
   cut(req: CutRequest): Promise<CutAnswer>;
   cancelCut(): Promise<boolean>;
-  /** shows a file this run saved, in Explorer */
+  /** shows a file this run saved or listed, in Explorer */
   reveal(file: string): Promise<boolean>;
+  /** the videos in the downloads folder, and the clips saved into the vaults and the clip folder */
+  listVideos(): Promise<{ downloads: ListedVideo[]; clips: ListedVideo[] }>;
   /** download and cut progress; returns the way to stop listening */
   onProgress(fn: (p: EditorProgress) => void): () => void;
 }
@@ -467,6 +477,7 @@ export const Channels = {
   editorCut: 'editor:cut',
   editorCancelCut: 'editor:cancelCut',
   editorReveal: 'editor:reveal',
+  editorList: 'editor:list',
   /** main to window */
   editorProgress: 'editor:progress'
 } as const;
