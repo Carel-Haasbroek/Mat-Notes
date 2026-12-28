@@ -6,7 +6,12 @@ describe('parsePrefs', () => {
     const raw = JSON.stringify({ userName: 'Carel', authorId: 'x7k2', theme: 'paper', vaultView: 'v2', overlayHold: 1.5 });
     const { prefs, changed } = parsePrefs(raw);
     expect(prefs).toMatchObject({ userName: 'Carel', authorId: 'x7k2', legacyAuthor: '', theme: 'paper', vaultView: 'v2' });
-    expect(changed).toBe(false);
+    /* saved once, to add when this computer first ran Mat Notes (for the backup reminder) */
+    expect(changed).toBe(true);
+    expect(prefs.firstSeen).toBeGreaterThan(0);
+    /* after that, nothing to save */
+    expect(parsePrefs(JSON.stringify({ ...JSON.parse(raw), firstSeen: prefs.firstSeen })).changed).toBe(false);
+    expect(mergePrefs(JSON.parse(raw), prefs)).toMatchObject({ overlayHold: 1.5, firstSeen: prefs.firstSeen });
   });
 
   it('starts fresh from nothing, or from a file that does not parse, with a new install id to save', () => {

@@ -206,7 +206,7 @@ export const TAG_MAX = 40;
 
 /** A tag as it is kept: trimmed, single spaces, no # in front, at most 40 characters. */
 export function cleanTag(raw: string): string {
-  return raw.replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, TAG_MAX);
+  return raw.trim().replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, TAG_MAX);
 }
 
 /** The note's tags, cleaned and without repeats (case ignored); anything odd is skipped. */
