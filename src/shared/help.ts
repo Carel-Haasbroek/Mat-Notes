@@ -87,7 +87,7 @@ export const TOOL_HELP: Record<string, string> = {
   'review/sessions':
     'Every session, in folders. A folder is usually the athlete: open its timeline to see their sessions by date and how often each tag came up.',
   'review/review': 'Watch a session, add a note at any moment, draw on the frame and tag the note (guard pass, sweep, mistake…).',
-  'review/summary': 'What the session came to: the notes in order, by tag, and the summary text.',
+  'review/summary': 'What the session came to: the notes in order and the summary text.',
 
   recap: 'The Recap tool is for study after class: system maps whose boxes are technique pages, kept as plain files Obsidian can open.',
   'recap/maps': 'Your system maps. Open one to study it, or start a new one.',

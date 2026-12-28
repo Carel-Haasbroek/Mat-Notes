@@ -39,6 +39,8 @@ export interface Note {
   overlayImage?: string;
   /** the camera angle the drawing was made on; none means the main video */
   angle?: string;
+  /** what the moment was: "guard pass", "sweep", "mistake"… Older notes have none. */
+  tags?: string[];
   at?: number;
   [other: string]: unknown;
 }
@@ -197,3 +199,56 @@ export function noteAt(notes: Note[], time: number): Note | null {
 export function addToTrash(trash: TrashRow[], note: Note, now = Date.now()): TrashRow[] {
   return [{ deleted: now, note }, ...trash].slice(0, TRASH_MAX);
 }
+
+/* ---------- tags: what a moment was, counted across sessions ---------- */
+
+export const TAG_MAX = 40;
+
+/** A tag as it is kept: trimmed, single spaces, no # in front, at most 40 characters. */
+export function cleanTag(raw: string): string {
+  return raw.replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, TAG_MAX);
+}
+
+/** The note's tags, cleaned and without repeats (case ignored); anything odd is skipped. */
+export function tagsOf(note: Note): string[] {
+  if (!Array.isArray(note.tags)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of note.tags) {
+    if (typeof t !== 'string') continue;
+    const c = cleanTag(t);
+    if (!c || seen.has(c.toLowerCase())) continue;
+    seen.add(c.toLowerCase());
+    out.push(c);
+  }
+  return out;
+}
+
+/** The note with the tag added; the same note if it is empty or already there. */
+export function withTag(note: Note, raw: string): Note {
+  const tag = cleanTag(raw);
+  const now = tagsOf(note);
+  if (!tag || now.some((t) => t.toLowerCase() === tag.toLowerCase())) return note;
+  return { ...note, tags: [...now, tag] };
+}
+
+export function withoutTag(note: Note, tag: string): Note {
+  const rest = tagsOf(note).filter((t) => t.toLowerCase() !== tag.toLowerCase());
+  const { tags: _old, ...others } = note;
+  return rest.length ? { ...others, tags: rest } : (others as Note);
+}
+
+/** How many notes carry each tag, most first, then A–Z; spelt as first seen. */
+export function tagCounts(notes: Note[]): { tag: string; count: number }[] {
+  const by = new Map<string, { tag: string; count: number }>();
+  for (const n of notes)
+    for (const t of tagsOf(n)) {
+      const k = t.toLowerCase();
+      const row = by.get(k) ?? { tag: t, count: 0 };
+      row.count++;
+      by.set(k, row);
+    }
+  return [...by.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+export const hasTag = (note: Note, tag: string): boolean => tagsOf(note).some((t) => t.toLowerCase() === tag.toLowerCase());
