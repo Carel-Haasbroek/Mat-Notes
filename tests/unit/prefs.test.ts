@@ -51,9 +51,18 @@ describe('authorFile', () => {
 });
 
 describe('themes', () => {
-  it('are the eight from Video Notes, Neo retro first', () => {
-    expect(THEMES.map((t) => t.name)).toEqual(['Neo retro', 'MS-DOS', 'Windows 95', 'Amber CRT', 'Game Boy', 'Blueprint', 'Paper', 'Vaporwave']);
+  it('are Calm dark first (the default), then the eight from Video Notes', () => {
+    expect(THEMES.map((t) => t.name)).toEqual(['Calm dark', 'Neo retro', 'MS-DOS', 'Windows 95', 'Amber CRT', 'Game Boy', 'Blueprint', 'Paper', 'Vaporwave']);
     expect(THEMES[0]!.id).toBe('');
+    expect(THEMES[1]!.id).toBe('neo');
+  });
+  it('new settings read leniently, with safe defaults', () => {
+    const p = parsePrefs(JSON.stringify({ theme: 'neo', lastBackup: 'soon', backupRemindDays: -3, treeOpen: { 'v|A': true, 'v|B': 'yes' } })).prefs;
+    expect(p.theme).toBe('neo');
+    expect(p.lastBackup).toBe(0);
+    expect(p.backupRemindDays).toBe(30);
+    expect(p.treeOpen).toEqual({ 'v|A': true });
+    expect(p.dismissedUpdate).toBe('');
   });
   it('a new install id is four characters', () => {
     expect(newAuthorId()).toMatch(/^[a-z0-9]{4}$/);

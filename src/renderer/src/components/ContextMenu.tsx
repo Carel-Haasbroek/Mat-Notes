@@ -1,3 +1,4 @@
+import { isKey } from '@shared/help';
 import { useEffect, useRef } from 'react';
 import styles from './Sessions.module.css';
 
@@ -17,7 +18,7 @@ export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; on
       if (el.current && !el.current.contains(e.target as Node)) onClose();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (isKey(e, 'app.close')) onClose();
     };
     window.addEventListener('mousedown', outside);
     window.addEventListener('keydown', key);

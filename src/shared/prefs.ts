@@ -16,7 +16,7 @@ export interface Prefs {
   authorId: string;
   /** notes that predate authorship belong to this name (Video Notes' rule, kept) */
   legacyAuthor: string;
-  /** a THEMES id; '' is the default, Neo retro */
+  /** a THEMES id; '' is the default, Calm dark */
   theme: string;
   /** the vault the session list shows; '' is all vaults */
   vaultView: string;
@@ -43,6 +43,14 @@ export interface Prefs {
    * on this machine.
    */
   localCopies: Record<string, string>;
+  /** a release the person said "not now" to; that version is not offered again */
+  dismissedUpdate: string;
+  /** when a whole vault was last backed up from this computer, ms; 0 if never */
+  lastBackup: number;
+  /** remind about a backup after this many days; 0 never reminds */
+  backupRemindDays: number;
+  /** folders open in the Systems tree, by "vault id|folder path" */
+  treeOpen: Record<string, boolean>;
 }
 
 export const HOLD_MIN = 0.01;
@@ -52,13 +60,17 @@ export const clampHold = (v: number): number => Math.min(HOLD_MAX, Math.max(HOLD
 export interface Theme {
   id: string;
   name: string;
-  /** background, primary and secondary, for the chip in Preferences */
+  /** background, primary and secondary, for the chip in Settings */
   swatch: [string, string, string];
 }
 
-/** The eight looks from Video Notes, in its order. The pen colours are never themed. */
+/**
+ * The looks: Calm dark first (the default), then the eight from Video Notes in its order,
+ * Neo retro among them under its own id now. The pen colours are never themed.
+ */
 export const THEMES: readonly Theme[] = [
-  { id: '', name: 'Neo retro', swatch: ['#171326', '#e8689f', '#6fcfc8'] },
+  { id: '', name: 'Calm dark', swatch: ['#16181d', '#d48ca6', '#7fb5b0'] },
+  { id: 'neo', name: 'Neo retro', swatch: ['#171326', '#e8689f', '#6fcfc8'] },
   { id: 'dos', name: 'MS-DOS', swatch: ['#000000', '#33ff33', '#1f7a1f'] },
   { id: 'win95', name: 'Windows 95', swatch: ['#008080', '#c0c0c0', '#000080'] },
   { id: 'amber', name: 'Amber CRT', swatch: ['#0d0700', '#ffb000', '#7a4a11'] },
@@ -72,6 +84,13 @@ export const NAME_MAX = 40;
 
 function text(v: unknown): string {
   return typeof v === 'string' ? v : '';
+}
+
+function boolMap(v: unknown): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  if (v && typeof v === 'object' && !Array.isArray(v))
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (x === true) out[k] = true;
+  return out;
 }
 
 function stringMap(v: unknown): Record<string, string> {
@@ -117,7 +136,12 @@ export function parsePrefs(raw: string | null, random?: () => number): { prefs: 
     downloadDir: text(stored.downloadDir),
     clipPlace: stored.clipPlace === 'systems' || stored.clipPlace === 'folder' ? stored.clipPlace : 'vault',
     clipFolder: text(stored.clipFolder),
-    localCopies: stringMap(stored.localCopies)
+    localCopies: stringMap(stored.localCopies),
+    dismissedUpdate: text(stored.dismissedUpdate),
+    lastBackup: typeof stored.lastBackup === 'number' && stored.lastBackup > 0 ? stored.lastBackup : 0,
+    backupRemindDays:
+      typeof stored.backupRemindDays === 'number' && stored.backupRemindDays >= 0 ? Math.min(365, Math.round(stored.backupRemindDays)) : 30,
+    treeOpen: boolMap(stored.treeOpen)
   };
   /* a new install id has to be saved at once, or the next start would make another */
   return { prefs, stored, changed: prefs.authorId !== stored.authorId };

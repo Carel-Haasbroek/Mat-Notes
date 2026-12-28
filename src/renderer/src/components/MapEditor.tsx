@@ -1,3 +1,4 @@
+import { SHORTCUTS, isKey } from '@shared/help';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
@@ -346,14 +347,13 @@ function Editor(props: { vaultId: string; path: string }) {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, [contenteditable="true"]') || ask) return;
-      if (!(e.ctrlKey || e.metaKey) || !editable) return;
-      const k = e.key.toLowerCase();
-      if (k === 'z' && !e.shiftKey) undo();
-      else if (k === 'y' || (k === 'z' && e.shiftKey)) redo();
-      else if (k === 'g') {
+      if (!editable) return;
+      if (isKey(e, 'map.undo')) undo();
+      else if (isKey(e, 'map.redo')) redo();
+      else if (isKey(e, 'map.group')) {
         const ids = selectedIds().nodes;
         if (ids.length) setAsk({ kind: 'group', ids });
-      } else if (k === 'd') {
+      } else if (isKey(e, 'map.duplicate')) {
         const ids = selectedIds().nodes;
         if (ids.length && latest.current) commit(duplicate(latest.current, ids).canvas);
       } else return;
@@ -501,7 +501,7 @@ function Editor(props: { vaultId: string; path: string }) {
           nodesConnectable={editable}
           elementsSelectable
           multiSelectionKeyCode={['Shift', 'Control', 'Meta']}
-          deleteKeyCode={editable ? ['Delete', 'Backspace'] : null}
+          deleteKeyCode={editable ? [...SHORTCUTS.find((s) => s.id === 'map.delete')!.keys] : null}
           zoomOnDoubleClick={false}
           minZoom={0.1}
           maxZoom={3}

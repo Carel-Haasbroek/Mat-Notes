@@ -1,3 +1,4 @@
+import { isKey } from '@shared/help';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorProgress, ProbeInfo, ToolStatus, VideoFile } from '@shared/api';
 import { ANGLES_PREFIX, MAIN, parseAngles, type Angle } from '@shared/angles';
@@ -401,9 +402,9 @@ export function ClipperPage(props: { active: boolean }) {
     const onKey = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (e.key === 'i' || e.key === 'I') setMarkIn(round(time));
-      else if (e.key === 'o' || e.key === 'O') setMarkOut(round(time));
-      else if (e.key === ' ') {
+      if (isKey(e, 'clipper.in')) setMarkIn(round(time));
+      else if (isKey(e, 'clipper.out')) setMarkOut(round(time));
+      else if (isKey(e, 'clipper.play')) {
         e.preventDefault();
         togglePlay();
       } else return;

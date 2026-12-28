@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { MatNotesApi, VaultInfo, VideoNotesPrefs } from '@shared/api';
+import { isNewer, type MatNotesApi, type VaultInfo, type VideoNotesPrefs } from '@shared/api';
 import { NAME_MAX, PREFS_KEY, THEMES, authorFile, mergePrefs, parsePrefs, type Prefs } from '@shared/prefs';
 import { toolById, type ToolId } from '@shared/tools';
 
@@ -15,8 +15,24 @@ export interface Notice {
   text: string;
 }
 
+/** the update check: what this copy is, and what GitHub says is newest */
+export interface UpdateState {
+  current: string;
+  /** 'idle' before the first check */
+  status: 'idle' | 'checking' | 'latest' | 'newer' | 'failed';
+  latest?: string;
+  url?: string;
+}
+
 export interface AppState {
   ready: boolean;
+  update: UpdateState;
+  /** asks GitHub once; quiet about failures unless asked by hand */
+  checkForUpdate(byHand?: boolean): Promise<void>;
+  /** "not now" to the version on offer: it is not offered again */
+  dismissUpdate(): Promise<void>;
+  helpOpen: boolean;
+  setHelpOpen(open: boolean): void;
   prefs: Prefs;
   vaults: VaultInfo[];
   view: View;
@@ -38,7 +54,9 @@ export interface AppState {
   /** the player's settings: hold time, pause at notes, sound, panels */
   setPlayerPrefs(patch: Partial<Pick<Prefs, 'overlayHold' | 'autoPause' | 'notePanelOpen' | 'hudOpen' | 'volume' | 'muted'>>): Promise<void>;
   /** the Video editor's folders: where downloads and clips go */
-  setPrefs(patch: Partial<Pick<Prefs, 'downloadDir' | 'clipPlace' | 'clipFolder' | 'localCopies'>>): Promise<void>;
+  setPrefs(
+    patch: Partial<Pick<Prefs, 'downloadDir' | 'clipPlace' | 'clipFolder' | 'localCopies' | 'dismissedUpdate' | 'lastBackup' | 'backupRemindDays' | 'treeOpen'>>
+  ): Promise<void>;
   setName(name: string): Promise<boolean>;
   /** takes the name, coach id and look Video Notes was using */
   adoptVideoNotes(p: VideoNotesPrefs): Promise<void>;
@@ -77,6 +95,8 @@ export const useApp = create<AppState>((set, get) => {
 
   return {
     ready: false,
+    update: { current: '', status: 'idle' },
+    helpOpen: false,
     prefs: parsePrefs(null).prefs,
     vaults: [],
     view: 'home',
@@ -97,6 +117,35 @@ export const useApp = create<AppState>((set, get) => {
       await api().store.setAuthor(authorFile(parsed.prefs.userName, parsed.prefs.authorId));
       await get().refreshVaults();
       set({ ready: true, askName: parsed.prefs.userName ? null : 'first' });
+      const info = await api().appInfo();
+      set({ update: { ...get().update, current: info.version } });
+      /* once each time the app starts, a few seconds in, so it never slows the start */
+      setTimeout(() => void get().checkForUpdate(), 4000);
+    },
+
+    async checkForUpdate(byHand = false) {
+      const current = get().update.current || (await api().appInfo()).version;
+      set({ update: { ...get().update, current, status: 'checking' } });
+      const r = await api()
+        .checkUpdate()
+        .catch(() => null);
+      if (!r) {
+        set({ update: { current, status: 'failed' } });
+        if (byHand) get().notify('Could not reach GitHub to check for a newer version.');
+        return;
+      }
+      const newer = isNewer(r.latest, current);
+      set({ update: { current, status: newer ? 'newer' : 'latest', latest: r.latest, url: r.url } });
+      if (byHand && !newer) get().notify('Mat Notes ' + current + ' is the newest version.');
+    },
+
+    async dismissUpdate() {
+      const latest = get().update.latest;
+      if (latest) await savePrefs({ ...get().prefs, dismissedUpdate: latest });
+    },
+
+    setHelpOpen(open) {
+      set({ helpOpen: open });
     },
 
     openTool(id) {

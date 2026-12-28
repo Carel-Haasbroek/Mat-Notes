@@ -7,7 +7,7 @@ const ADD = '+';
 
 /*
  * Along the top: the name, Home and a tab per open tool, the vault picker and
- * Preferences. A tool's own sub-tabs sit under this, in the tool.
+ * Help and Settings. A tool's own sub-tabs sit under this, in the tool.
  */
 export function TopBar() {
   const view = useApp((s) => s.view);
@@ -56,8 +56,11 @@ export function TopBar() {
       </nav>
       <span className={styles.grow} />
       <VaultPicker />
-      <button type="button" onClick={() => setPrefsOpen(true)} title="Your name, the look and vaults" data-testid="prefs-btn">
-        Preferences
+      <button type="button" onClick={() => useApp.getState().setHelpOpen(true)} title="What each tool does, and the keys (F1)" data-testid="help-btn">
+        Help
+      </button>
+      <button type="button" onClick={() => setPrefsOpen(true)} title="Your name, the look, vaults and backups" data-testid="prefs-btn">
+        Settings
       </button>
     </header>
   );

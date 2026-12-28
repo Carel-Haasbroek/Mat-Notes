@@ -69,7 +69,7 @@ export function NewSessionDialog() {
   if (!choices.length) {
     return (
       <Dialog title="New session" onClose={close} testId="new-session-dialog">
-        <p className={styles.hint}>None of your vaults can be written to right now. Add a vault in Preferences, or check the folder.</p>
+        <p className={styles.hint}>None of your vaults can be written to right now. Add a vault in Settings, or check the folder.</p>
       </Dialog>
     );
   }

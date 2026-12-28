@@ -1,3 +1,4 @@
+import { isKey } from '@shared/help';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   PEN_COLOURS,
@@ -990,21 +991,21 @@ export function ReviewPage(props: { active: boolean }) {
       const el = e.target as HTMLElement;
       if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.isContentEditable) return;
       if (document.querySelector('[role="dialog"]')) return;
-      if (e.key === 'Escape') return muteOverlay();
+      /* the keys are Help's table (shared/help.ts), so Help lists exactly these */
+      if (isKey(e, 'review.hide')) return muteOverlay();
       if (!live.current.player) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && live.current.drawing) {
+      if (isKey(e, 'review.undo') && live.current.drawing) {
         e.preventDefault();
         return undo();
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === 'Space') {
+      if (isKey(e, 'review.play')) {
         e.preventDefault();
         togglePlay();
-      } else if (e.key === 'ArrowLeft') skip(-5);
-      else if (e.key === 'ArrowRight') skip(5);
-      else if (e.key.toLowerCase() === 'n') playToNextNote();
-      else if (e.key.toLowerCase() === 'm') toggleMute();
-      else if (e.key.toLowerCase() === 'r') rotate();
+      } else if (isKey(e, 'review.back')) skip(-5);
+      else if (isKey(e, 'review.forward')) skip(5);
+      else if (isKey(e, 'review.nextNote')) playToNextNote();
+      else if (isKey(e, 'review.mute')) toggleMute();
+      else if (isKey(e, 'review.rotate')) rotate();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

@@ -131,8 +131,13 @@ export function registerIpc(s: Services): void {
 
   /* A check, not an updater: it reports what is out there and the user's own browser
      does any download. Every failure is null, since it must never interrupt startup. */
+  /* tests never reach the network: a build run from source with a test data folder is
+     answered with MAT_NOTES_TEST_UPDATE ("1.9.0"), or not at all */
+  const testUpdate = !app.isPackaged && process.env.MAT_NOTES_USER_DATA ? (process.env.MAT_NOTES_TEST_UPDATE ?? '') : null;
   ipcMain.handle(C.checkUpdate, () =>
-    new Promise<UpdateInfo | null>((resolve) => {
+    testUpdate !== null
+      ? Promise.resolve<UpdateInfo | null>(testUpdate ? { latest: testUpdate, url: 'https://github.com/Carel-Haasbroek/Mat-Notes/releases' } : null)
+      : new Promise<UpdateInfo | null>((resolve) => {
       const req = https.get(RELEASES_API, { headers: { 'User-Agent': 'Mat-Notes' } }, (res) => {
         let body = '';
         res.on('data', (c: Buffer) => (body += c.toString('utf8')));

@@ -10,12 +10,14 @@ const READ_ONLY = 'Read-only — this vault cannot be written to';
 const LOCK_OPEN = 'M4.5 7V5a3.5 3.5 0 0 1 6.5-1.8M3.5 7h8v6h-8z';
 const LOCK_SHUT = 'M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3.5 7h9v6h-9z';
 
+/* Settings (called Preferences before; the component keeps its name, the file is the same) */
 export function Preferences() {
   const open = useApp((s) => s.prefsOpen);
   const setPrefsOpen = useApp((s) => s.setPrefsOpen);
   if (!open) return null;
   return (
-    <Dialog title="Preferences" onClose={() => setPrefsOpen(false)} wide testId="prefs">
+    <Dialog title="Settings" onClose={() => setPrefsOpen(false)} wide testId="prefs">
+      <About />
       <Vaults />
       <Who />
       <Backups />
@@ -26,6 +28,47 @@ export function Preferences() {
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/* This copy's version, and whether a newer one is out */
+function About() {
+  const update = useApp((s) => s.update);
+  const check = useApp((s) => s.checkForUpdate);
+  const status =
+    update.status === 'checking'
+      ? 'Checking for a newer version…'
+      : update.status === 'newer'
+        ? 'Version ' + update.latest + ' is out.'
+        : update.status === 'latest'
+          ? 'Up to date.'
+          : update.status === 'failed'
+            ? 'Could not check for a newer version (no connection to GitHub).'
+            : '';
+  return (
+    <section className={styles.block}>
+      <h3>Mat Notes</h3>
+      <div className={styles.whoRow}>
+        <span>
+          Version <strong data-testid="settings-version">{update.current || '…'}</strong>
+        </span>
+        <span className={styles.dim} data-testid="settings-update">
+          {status}
+        </span>
+        {update.status === 'newer' && update.url && (
+          <button type="button" className="primary" onClick={() => void window.matNotes.openExternal(update.url!)}>
+            See what’s new
+          </button>
+        )}
+        <button type="button" disabled={update.status === 'checking'} onClick={() => void check(true)} data-testid="settings-check">
+          Check now
+        </button>
+      </div>
+      <p className={styles.hint}>
+        The app looks for a newer version once each time it starts. It only ever tells you; nothing is downloaded unless you
+        choose to.
+      </p>
+    </section>
   );
 }
 
@@ -270,13 +313,13 @@ function Look() {
       <div className={styles.themeRow} role="radiogroup" aria-label="Look">
         {THEMES.map((t) => (
           <button
-            key={t.id || 'neo'}
+            key={t.id || 'calm'}
             type="button"
             role="radio"
             aria-checked={t.id === theme}
             className={`${styles.themeChip} ${t.id === theme ? styles.selected : ''}`}
             onClick={() => void setTheme(t.id)}
-            data-testid={`theme-${t.id || 'neo'}`}
+            data-testid={`theme-${t.id || 'calm'}`}
           >
             <span className={styles.swatch}>
               {t.swatch.map((c) => (
