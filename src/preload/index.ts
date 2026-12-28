@@ -99,6 +99,8 @@ const api: MatNotesApi = {
     cancelCut: () => call(C.editorCancelCut),
     reveal: (file) => call(C.editorReveal, file),
     listVideos: () => call(C.editorList),
+    renameVideo: (file, name) => call(C.editorRename, file, name),
+    binVideo: (file) => call(C.editorBin, file),
     onProgress: (fn) => {
       const listener = (_e: Electron.IpcRendererEvent, p: EditorProgress) => fn(p);
       ipcRenderer.on(C.editorProgress, listener);

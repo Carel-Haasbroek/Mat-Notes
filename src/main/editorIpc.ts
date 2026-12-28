@@ -231,6 +231,38 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
     return { downloads, clips: clips.slice(0, MOST) };
   });
 
+  /* only a video this run saved or listed (made) is renamed or binned, never anything else */
+  ipcMain.handle(C.editorRename, (_e, file: unknown, name: unknown) => {
+    const from = path.resolve(str(file));
+    const wanted = str(name).trim();
+    if (!made.has(from) || !fs.existsSync(from)) return { ok: false, reason: 'That video isn’t there any more.' };
+    if (!wanted || /[\\/:*?"<>|]/.test(wanted) || wanted.startsWith('.') || /[. ]$/.test(wanted)) return { ok: false, reason: 'A name can’t hold \\ / : * ? " < > | or start with a dot.' };
+    const ext = path.extname(from);
+    const to = path.join(path.dirname(from), wanted.toLowerCase().endsWith(ext.toLowerCase()) ? wanted : wanted + ext);
+    if (to === from) return { ok: true, video: describeVideo(from) };
+    if (fs.existsSync(to) && to.toLowerCase() !== from.toLowerCase()) return { ok: false, reason: 'There is already a video called “' + path.basename(to) + '” there.' };
+    try {
+      fs.renameSync(from, to);
+    } catch (err) {
+      return { ok: false, reason: String((err as Error).message || err) };
+    }
+    made.delete(from);
+    made.add(path.resolve(to));
+    const video = describeVideo(to);
+    return video ? { ok: true, video } : { ok: false, reason: 'Renamed, but the file could not be opened.' };
+  });
+  ipcMain.handle(C.editorBin, async (_e, file: unknown) => {
+    const f = path.resolve(str(file));
+    if (!made.has(f) || !fs.existsSync(f)) return { ok: false, reason: 'That video isn’t there any more.' };
+    try {
+      await shell.trashItem(f);
+      made.delete(f);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: 'It couldn’t go in the Recycle Bin: ' + String((err as Error).message || err) };
+    }
+  });
+
   ipcMain.handle(C.editorReveal, (_e, file: unknown) => {
     const f = path.resolve(str(file));
     if (!made.has(f) || !fs.existsSync(f)) return false;

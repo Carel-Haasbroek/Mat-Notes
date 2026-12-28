@@ -3,6 +3,8 @@ import type { ListedVideo, VideoFile } from '@shared/api';
 import { entryName, type LibraryEntry } from '@shared/sessions';
 import { useApp } from '../state/app';
 import { useSessions } from '../state/sessions';
+import { ContextMenu, type MenuItem } from './ContextMenu';
+import { AskText, Confirm } from './Dialog';
 import styles from './VideoLibrary.module.css';
 
 /* "12.3 MB" */
@@ -25,6 +27,10 @@ export function ClipsPage(props: { active: boolean }) {
   const [found, setFound] = useState<{ downloads: ListedVideo[]; clips: ListedVideo[] } | null>(null);
   const [playing, setPlaying] = useState<ListedVideo | null>(null);
   const [filter, setFilter] = useState('');
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [renaming, setRenaming] = useState<ListedVideo | null>(null);
+  const [binning, setBinning] = useState<ListedVideo | null>(null);
+  const notify = useApp((s) => s.notify);
 
   useEffect(() => {
     void useSessions.getState().ensureLoaded();
@@ -56,6 +62,40 @@ export function ClipsPage(props: { active: boolean }) {
   /* a download that already belongs to a session says which */
   const sessionOf = (v: VideoFile): LibraryEntry | undefined =>
     library.find((e) => copyOf(e).toLowerCase() === v.path.toLowerCase() || (e.kind === 'file' && e.fileName === v.name && e.fileSize === v.size));
+  /* a session made from the file itself would lose its video, so that file stays as it is */
+  const fileSessionOf = (v: VideoFile): LibraryEntry | undefined =>
+    library.find((e) => e.kind === 'file' && typeof e.filePath === 'string' && e.filePath.toLowerCase() === v.path.toLowerCase());
+  const tidy = (v: ListedVideo, e: React.MouseEvent): void => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const owner = fileSessionOf(v);
+    const held = (): void => notify('“' + v.name + '” is the video of the session “' + entryName(owner!) + '”, so it stays as it is.');
+    setMenu({
+      x: r.left,
+      y: r.bottom,
+      items: [
+        { label: 'Rename…', action: () => (owner ? held() : setRenaming(v)) },
+        { label: 'Show in folder', action: () => void window.matNotes.editor.reveal(v.path) },
+        { label: 'Move to the Recycle Bin…', danger: true, action: () => (owner ? held() : setBinning(v)) }
+      ]
+    });
+  };
+  /* a YouTube session's downloaded copy follows its file */
+  const copyMoved = async (from: string, to: string | null): Promise<void> => {
+    const copies = { ...useApp.getState().prefs.localCopies };
+    let changed = false;
+    for (const [k, p] of Object.entries(copies))
+      if (p.toLowerCase() === from.toLowerCase()) {
+        if (to) copies[k] = to;
+        else delete copies[k];
+        changed = true;
+      }
+    if (changed) await useApp.getState().setPrefs({ localCopies: copies });
+  };
+  const more = (v: ListedVideo) => (
+    <button type="button" aria-label={'More for ' + v.name} title="Rename, show in folder, Recycle Bin" onClick={(e) => tidy(v, e)} data-testid="library-more">
+      ⋯
+    </button>
+  );
   const downloads = (found?.downloads ?? []).filter((v) => matches(v.name));
   const clips = (found?.clips ?? []).filter((v) => matches(v.name + ' ' + v.group));
 
@@ -149,6 +189,7 @@ export function ClipsPage(props: { active: boolean }) {
                   <button type="button" onClick={() => void openFile(v)} data-testid="library-download-open">
                     Cut clips
                   </button>
+                  {more(v)}
                 </li>
               );
             })}
@@ -179,11 +220,50 @@ export function ClipsPage(props: { active: boolean }) {
                 <button type="button" onClick={() => void window.matNotes.editor.reveal(v.path)} data-testid="library-reveal">
                   Show in folder
                 </button>
+                {more(v)}
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {renaming && (
+        <AskText
+          title="Rename"
+          hint="The file keeps its folder and its type. Nothing is replaced: a name already used there is refused."
+          value={renaming.name.replace(/\.[^.]+$/, '')}
+          testId="library-rename"
+          onCancel={() => setRenaming(null)}
+          onSave={async (name) => {
+            const v = renaming;
+            setRenaming(null);
+            const r = await window.matNotes.editor.renameVideo(v.path, name);
+            if (!r.ok) return notify(r.reason);
+            await copyMoved(v.path, r.video.path);
+            if (playing?.path === v.path) setPlaying(null);
+            await refresh();
+          }}
+        />
+      )}
+      {binning && (
+        <Confirm
+          title={'Move “' + binning.name + '” to the Recycle Bin?'}
+          message="You can restore it from the Recycle Bin if you change your mind."
+          yes="Move to Recycle Bin"
+          onNo={() => setBinning(null)}
+          onYes={async () => {
+            const v = binning;
+            setBinning(null);
+            const r = await window.matNotes.editor.binVideo(v.path);
+            if (!r.ok) return notify(r.reason ?? 'It couldn’t be moved.');
+            await copyMoved(v.path, null);
+            if (playing?.path === v.path) setPlaying(null);
+            notify('“' + v.name + '” is in the Recycle Bin.');
+            await refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

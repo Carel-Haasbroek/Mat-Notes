@@ -408,6 +408,10 @@ export interface EditorApi {
   reveal(file: string): Promise<boolean>;
   /** the videos in the downloads folder, and the clips saved into the vaults and the clip folder */
   listVideos(): Promise<{ downloads: ListedVideo[]; clips: ListedVideo[] }>;
+  /** a new name for a listed video, in the same folder; refused if the name is taken */
+  renameVideo(path: string, name: string): Promise<{ ok: true; video: VideoFile } | { ok: false; reason: string }>;
+  /** into the Windows Recycle Bin, where it can be restored from */
+  binVideo(path: string): Promise<{ ok: boolean; reason?: string }>;
   /** download and cut progress; returns the way to stop listening */
   onProgress(fn: (p: EditorProgress) => void): () => void;
 }
@@ -512,6 +516,8 @@ export const Channels = {
   editorCancelCut: 'editor:cancelCut',
   editorReveal: 'editor:reveal',
   editorList: 'editor:list',
+  editorRename: 'editor:rename',
+  editorBin: 'editor:bin',
   /** main to window */
   editorProgress: 'editor:progress'
 } as const;
