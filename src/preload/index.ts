@@ -11,6 +11,13 @@ const api: MatNotesApi = {
   appInfo: () => call(C.appInfo),
   checkUpdate: () => call(C.checkUpdate),
   openExternal: (url) => call(C.openExternal, url),
+  log: {
+    event: (what) => ipcRenderer.send(C.logEvent, what),
+    error: (message, detail) => ipcRenderer.send(C.logError, message, detail ?? ''),
+    report: () => call(C.logReport),
+    save: () => call(C.logSave),
+    folder: () => call(C.logFolder)
+  },
   store: {
     get: (key) => call(C.storeGet, key),
     set: (key, value) => call(C.storeSet, key, value),

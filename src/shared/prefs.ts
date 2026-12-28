@@ -49,6 +49,8 @@ export interface Prefs {
   lastBackup: number;
   /** remind about a backup after this many days; 0 never reminds */
   backupRemindDays: number;
+  /** when this computer first ran Mat Notes, ms; the reminder waits that long for a first backup */
+  firstSeen: number;
   /** folders open in the Systems tree, by "vault id|folder path" */
   treeOpen: Record<string, boolean>;
 }
@@ -141,10 +143,11 @@ export function parsePrefs(raw: string | null, random?: () => number): { prefs: 
     lastBackup: typeof stored.lastBackup === 'number' && stored.lastBackup > 0 ? stored.lastBackup : 0,
     backupRemindDays:
       typeof stored.backupRemindDays === 'number' && stored.backupRemindDays >= 0 ? Math.min(365, Math.round(stored.backupRemindDays)) : 30,
-    treeOpen: boolMap(stored.treeOpen)
+    treeOpen: boolMap(stored.treeOpen),
+    firstSeen: typeof stored.firstSeen === 'number' && stored.firstSeen > 0 ? stored.firstSeen : Date.now()
   };
-  /* a new install id has to be saved at once, or the next start would make another */
-  return { prefs, stored, changed: prefs.authorId !== stored.authorId };
+  /* a new install id (or first-run time) has to be saved at once, or the next start would make another */
+  return { prefs, stored, changed: prefs.authorId !== stored.authorId || prefs.firstSeen !== stored.firstSeen };
 }
 
 /** The stored object with these preferences written over it; everything else is kept. */
@@ -166,4 +169,13 @@ export function authorFile(userName: string, authorId: string): string {
       .replace(/^-+|-+$/g, '')
       .slice(0, 24) || 'me';
   return who + '-' + (authorId || '0000');
+}
+
+/** Days since the last whole-vault backup if a reminder is due, else null. -1 means never. */
+export function backupDue(p: Pick<Prefs, 'lastBackup' | 'backupRemindDays' | 'firstSeen'>, now = Date.now()): number | null {
+  if (!p.backupRemindDays) return null;
+  const day = 86_400_000;
+  if (!p.lastBackup) return now - p.firstSeen >= p.backupRemindDays * day ? -1 : null;
+  const days = Math.floor((now - p.lastBackup) / day);
+  return days >= p.backupRemindDays ? days : null;
 }

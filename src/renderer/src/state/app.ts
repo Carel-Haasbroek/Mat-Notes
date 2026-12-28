@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { isNewer, type MatNotesApi, type VaultInfo, type VideoNotesPrefs } from '@shared/api';
-import { NAME_MAX, PREFS_KEY, THEMES, authorFile, mergePrefs, parsePrefs, type Prefs } from '@shared/prefs';
+import { NAME_MAX, PREFS_KEY, THEMES, authorFile, backupDue, mergePrefs, parsePrefs, type Prefs } from '@shared/prefs';
 import { toolById, type ToolId } from '@shared/tools';
 
 /*
@@ -124,6 +124,15 @@ export const useApp = create<AppState>((set, get) => {
       set({ update: { ...get().update, current: info.version } });
       /* once each time the app starts, a few seconds in, so it never slows the start */
       setTimeout(() => void get().checkForUpdate(), 4000);
+      /* a gentle word about backups, once per start, if one is due */
+      setTimeout(() => {
+        const due = backupDue(get().prefs);
+        if (due === null) return;
+        get().notify(due < 0 ? 'No whole-vault backup has been made from this computer yet.' : 'The last whole-vault backup was ' + due + ' days ago.', {
+          label: 'Back up…',
+          run: () => get().setPrefsOpen(true)
+        });
+      }, 10000);
     },
 
     async checkForUpdate(byHand = false) {

@@ -13,11 +13,16 @@ import * as path from 'node:path';
 import { freeBytesOf, launch, type Handle } from './proc.ts';
 import type { Tools } from './tools.ts';
 
+/* the last lines a program printed, for the error log */
+const lastLines = (text: string): string => text.split(/\r?\n/).filter((l) => l.trim()).slice(-12).join('\n');
+
 const ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 export interface VideoError {
   code: string;
   message: string;
+  /** the last lines the program printed, for the error log */
+  detail?: string;
 }
 
 export interface ProbeInfo {
@@ -207,7 +212,7 @@ export function createDownloader(opts: { tools: Tools; onProgress?: (p: Download
     if (!cmd) return { ok: false, error: { code: 'tools', message: 'The video downloader is not installed.' } };
     const r = await launch(cmd, buildProbeArgs(id, cmd.runtimeArgs), { keepStdout: true, timeoutMs: 90000 });
     if (r.timedOut) return { ok: false, error: { code: 'network', message: 'YouTube did not answer in time. Check the internet connection and try again.' } };
-    if (r.code !== 0) return { ok: false, error: classifyError(r.stderr) };
+    if (r.code !== 0) return { ok: false, error: { ...classifyError(r.stderr), detail: lastLines(r.stderr) } };
     let json: Record<string, unknown>;
     try {
       json = JSON.parse(r.stdout) as Record<string, unknown>;
@@ -286,7 +291,7 @@ export function createDownloader(opts: { tools: Tools; onProgress?: (p: Download
     });
     active = null;
     if (r.cancelled) return { ok: false, error: { code: 'cancelled', message: 'Cancelled.' } };
-    if (r.code !== 0) return { ok: false, error: classifyError(r.stderr || r.stdout) };
+    if (r.code !== 0) return { ok: false, error: { ...classifyError(r.stderr || r.stdout), detail: lastLines(r.stderr || r.stdout) } };
     /* the newest file in the folder carrying this video's id, if yt-dlp didn't say */
     if (!finalPath || !fs.existsSync(finalPath)) {
       finalPath = null;

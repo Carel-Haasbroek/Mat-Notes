@@ -16,6 +16,9 @@ import { normaliseEdit, type ClipEdit, type Crop } from '@shared/clipEdit';
 import { freeBytesOf, launch, type Handle } from './proc.ts';
 import type { Tools } from './tools.ts';
 
+/* the last lines a program printed, for the error log */
+const lastLines = (text: string): string => text.split(/\r?\n/).filter((l) => l.trim()).slice(-12).join('\n');
+
 const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
 
 /* A typed name made safe as a Windows file name. "12:03" becomes "12.03". */
@@ -179,7 +182,7 @@ export interface CutJob {
   taken?: (file: string) => boolean;
 }
 
-export type CutResult = { ok: true; path: string; bytes: number } | { ok: false; error: { code: string; message: string } };
+export type CutResult = { ok: true; path: string; bytes: number } | { ok: false; error: { code: string; message: string; detail?: string } };
 
 /* One cut at a time; "Save all" is a loop of them in the window. */
 /*
@@ -290,7 +293,7 @@ export function createCutter(opts: { tools: Tools; onProgress?: (p: { id: string
     }
     if (r.code !== 0) {
       discard();
-      return { ok: false, error: classifyClipError(r.stderr) };
+      return { ok: false, error: { ...classifyClipError(r.stderr), detail: lastLines(r.stderr) } };
     }
     let size = 0;
     try {

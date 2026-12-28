@@ -336,6 +336,8 @@ export interface ToolStatus {
 export interface VideoError {
   code: string;
   message: string;
+  /** the last lines the program printed, for the error log */
+  detail?: string;
 }
 
 export interface ProbeInfo {
@@ -390,6 +392,19 @@ export interface ListedVideo extends VideoFile {
   group: string;
 }
 
+/** the error logs on this computer (see main/log.ts) */
+export interface LogApi {
+  /** something done, kept in memory: only the last 10 reach the log, and only with an error */
+  event(what: string): void;
+  error(message: string, detail?: string): void;
+  /** the report as it would be sent: shown before it leaves */
+  report(): Promise<string>;
+  /** saves the report as a text file where the person chooses */
+  save(): Promise<string | null>;
+  /** opens the logs folder */
+  folder(): Promise<boolean>;
+}
+
 export interface EditorApi {
   status(): Promise<ToolStatus>;
   /** fetches a newer yt-dlp; only ever when the person clicks for it */
@@ -422,6 +437,7 @@ export interface MatNotesApi {
   checkUpdate(): Promise<UpdateInfo | null>;
   /** opens an http(s) link in the user's browser */
   openExternal(url: string): Promise<boolean>;
+  log: LogApi;
   store: StoreApi;
   vaults: VaultsApi;
   folders: FoldersApi;
@@ -436,6 +452,11 @@ export interface MatNotesApi {
 /** IPC channel names, kept in one place so main and preload cannot drift apart. */
 export const Channels = {
   appInfo: 'app:info',
+  logEvent: 'log:event',
+  logError: 'log:error',
+  logReport: 'log:report',
+  logSave: 'log:save',
+  logFolder: 'log:folder',
   checkUpdate: 'app:checkUpdate',
   openExternal: 'app:openExternal',
 

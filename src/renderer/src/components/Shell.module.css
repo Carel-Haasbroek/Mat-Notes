@@ -695,3 +695,12 @@
 .noticeAction {
   padding: 4px 10px;
 }
+
+/* the problem report, shown before it is copied or saved */
+.report {
+  width: 100%;
+  min-height: 280px;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.78rem;
+  white-space: pre;
+}

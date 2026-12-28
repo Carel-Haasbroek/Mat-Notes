@@ -137,8 +137,12 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
   ipcMain.handle(C.editorDownload, async (_e, link: unknown, height: unknown, dir: unknown, expected: unknown) => {
     const folder = str(dir) || defaultDir();
     if (!allowedFolder(folder)) return { ok: false, error: { code: 'folder', message: 'Choose the folder to save downloads into again.' } };
+    s.log.crumb('download started (' + (Number(height) || 1080) + 'p)');
     const r = await track(downloader.start(str(link), { dir: folder, height: Number(height) || 1080, expectedBytes: Number(expected) || 0 }));
-    if (!r.ok) return r;
+    if (!r.ok) {
+      if (r.error.code !== 'cancelled') s.log.error('Download failed: ' + r.error.code + ', ' + r.error.message, r.error.detail ?? '');
+      return r;
+    }
     const video = describeVideo(r.path);
     if (!video) return { ok: false, error: { code: 'failed', message: 'The download finished but the file could not be opened.' } };
     made.add(path.resolve(r.path));
@@ -183,7 +187,10 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
       edit: q.edit ?? null,
       taken
     }));
-    if (!r.ok) return r;
+    if (!r.ok) {
+      if (r.error.code !== 'cancelled') s.log.error('A clip could not be cut: ' + r.error.code + ', ' + r.error.message, r.error.detail ?? '');
+      return r;
+    }
     made.add(path.resolve(r.path));
     return q.place === 'systems' ? { ...r, embed: '![[' + path.basename(r.path) + ']]' } : r;
   });

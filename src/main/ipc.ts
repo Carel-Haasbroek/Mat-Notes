@@ -9,6 +9,7 @@
 import * as fs from 'node:fs';
 import * as https from 'node:https';
 import * as path from 'node:path';
+import type { Log } from './log.ts';
 import { app, dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions } from 'electron';
 import { stamp, safeFileName } from '@shared/backup';
 import { checkImport, openReadOnly, overlaps, runImport, videoNotesPrefs, videoNotesVaults } from './importer.ts';
@@ -40,6 +41,7 @@ import type { VaultStore } from './storage/vaultstore.ts';
 
 export interface Services {
   vaults: Vaults;
+  log: Log;
   store: VaultStore;
   media: MediaServer;
   port: () => number;
@@ -150,6 +152,33 @@ export function registerIpc(s: Services): void {
       });
     })
   );
+
+  /* ---------- the logs: things done, errors, and a report to send in ---------- */
+  ipcMain.on(C.logEvent, (_e, what: unknown) => s.log.crumb(str(what)));
+  ipcMain.on(C.logError, (_e, message: unknown, detail: unknown) => {
+    s.log.places(s.vaults.list());
+    s.log.error('In the window: ' + str(message), str(detail));
+  });
+  const report = (): string => {
+    s.log.places(s.vaults.list());
+    return s.log.report({ platform: process.platform, arch: process.arch, electron: process.versions.electron ?? '' });
+  };
+  ipcMain.handle(C.logReport, () => report());
+  ipcMain.handle(C.logSave, async () => {
+    const file = await saveTo(s.window(), {
+      title: 'Save a problem report',
+      defaultPath: path.join(app.getPath('desktop'), 'Mat Notes problem report ' + new Date().toISOString().slice(0, 10) + '.txt'),
+      filters: [{ name: 'Text', extensions: ['txt'] }]
+    });
+    if (!file) return null;
+    fs.writeFileSync(file, report(), 'utf8');
+    return file;
+  });
+  ipcMain.handle(C.logFolder, () => {
+    fs.mkdirSync(s.log.dir, { recursive: true });
+    void shell.openPath(s.log.dir);
+    return true;
+  });
 
   ipcMain.handle(C.openExternal, (_e, url: unknown) => {
     if (!/^https?:\/\//i.test(str(url))) return false;
