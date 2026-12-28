@@ -22,7 +22,7 @@ import '@xyflow/react/dist/style.css';
 import { LINE_STYLES, PRESET_COLORS, SHAPES, colorValue, lineOf, serializeCanvas, shapeOf, shapePath, type Canvas, type CanvasNode, type ShapeId, type Side } from '@shared/canvas';
 import { resolvePage, titleOf } from '@shared/pages';
 import { useApp } from '../state/app';
-import { useSystems } from '../state/systems';
+import { openInObsidian, useSystems } from '../state/systems';
 import {
   addPage,
   addText,
@@ -408,6 +408,9 @@ function Editor(props: { vaultId: string; path: string }) {
         <span className={styles.grow} />
         <button type="button" onClick={() => useSystems.getState().openStudy(props.vaultId, props.path)} title="Study this map: tap a box to read its page" data-testid="map-study">
           Study
+        </button>
+        <button type="button" onClick={() => void openInObsidian(props.vaultId, props.path)} title="Open this map in Obsidian" data-testid="map-obsidian">
+          Open in Obsidian
         </button>
         <button type="button" onClick={() => void flow.fitView({ padding: 0.2, maxZoom: 1.2, duration: 200 })} title="Show the whole map" data-testid="map-fit">
           Fit

@@ -203,7 +203,17 @@ export interface SystemsListing {
   writable: boolean;
   maps: SystemsFile[];
   pages: SystemsFile[];
+  /** every folder, empty ones too, as paths with forward slashes */
+  folders: string[];
+  /** everything else: pictures, clips, PDFs… (title is the file name) */
+  files: SystemsFile[];
 }
+
+/** a change to a file or folder in the Systems folder: done, or why not */
+export type FileChange = { ok: true; path: string } | { ok: false; reason: string };
+
+/** something put in the vault's bin, and how to bring it back */
+export type Binned = { ok: true; from: string; binned: string } | { ok: false; reason: string };
 
 export interface MapRead {
   path: string;
@@ -232,8 +242,24 @@ export interface SystemsApi {
   writeMap(vaultId: string, path: string, canvasText: string, baseVersion: string): Promise<SaveResult>;
   /** a new empty map; never replaces one */
   createMap(vaultId: string, name: string): Promise<{ ok: true; path: string } | { ok: false; reason: string }>;
-  /** the page with this title, made empty if the vault has none */
-  ensurePage(vaultId: string, title: string): Promise<{ ok: true; path: string; created: boolean } | { ok: false; reason: string }>;
+  /** the page with this title, made empty if the vault has none (in `folder` if given, else Pages) */
+  ensurePage(vaultId: string, title: string, folder?: string): Promise<{ ok: true; path: string; created: boolean } | { ok: false; reason: string }>;
+  /** a new empty folder; never replaces anything */
+  createFolder(vaultId: string, parent: string, name: string): Promise<FileChange>;
+  /** a new name for a file or folder, in the same place; refused if the name is taken */
+  renamePath(vaultId: string, path: string, name: string): Promise<FileChange>;
+  /** moves a file or folder into another folder ('' is the top); refused if the name is taken there */
+  movePath(vaultId: string, path: string, toFolder: string): Promise<FileChange>;
+  /** into the vault's .trash folder (Obsidian's bin), never deleted */
+  binPath(vaultId: string, path: string): Promise<Binned>;
+  /** back out of the bin to where it was, if that place is still free */
+  unbinPath(vaultId: string, binned: string, to: string): Promise<FileChange>;
+  /** opens the file in Obsidian; false if Obsidian is not installed */
+  openInObsidian(vaultId: string, path: string): Promise<boolean>;
+  /** shows a file in Explorer */
+  revealPath(vaultId: string, path: string): Promise<boolean>;
+  /** a picture or clip in the folder, ready to show */
+  fileUrl(vaultId: string, path: string): Promise<string | null>;
   readPage(vaultId: string, path: string): Promise<{ path: string; title: string; text: string; version: string } | { error: string }>;
   /** opens the Systems folder in Explorer */
   reveal(vaultId: string): Promise<boolean>;
@@ -452,6 +478,14 @@ export const Channels = {
   systemsEnsurePage: 'systems:ensurePage',
   systemsReadPage: 'systems:readPage',
   systemsReveal: 'systems:reveal',
+  systemsCreateFolder: 'systems:createFolder',
+  systemsRenamePath: 'systems:renamePath',
+  systemsMovePath: 'systems:movePath',
+  systemsBinPath: 'systems:binPath',
+  systemsUnbinPath: 'systems:unbinPath',
+  systemsOpenInObsidian: 'systems:openInObsidian',
+  systemsRevealPath: 'systems:revealPath',
+  systemsFileUrl: 'systems:fileUrl',
   systemsLock: 'systems:lock',
   systemsUnlock: 'systems:unlock',
   systemsWritePage: 'systems:writePage',

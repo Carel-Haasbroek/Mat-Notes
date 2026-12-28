@@ -43,11 +43,28 @@ export function App() {
       <NameDialog />
       <ImportDialog />
       <div className={styles.notices} aria-live="polite">
-        {notices.map((n) => (
-          <button key={n.id} type="button" className={styles.notice} onClick={() => dismiss(n.id)} data-testid="notice">
-            {n.text}
-          </button>
-        ))}
+        {notices.map((n) =>
+          n.action ? (
+            <div key={n.id} className={`${styles.notice} ${styles.noticeRow}`} data-testid="notice">
+              <span>{n.text}</span>
+              <button
+                type="button"
+                className={styles.noticeAction}
+                onClick={() => {
+                  dismiss(n.id);
+                  n.action!.run();
+                }}
+                data-testid="notice-action"
+              >
+                {n.action.label}
+              </button>
+            </div>
+          ) : (
+            <button key={n.id} type="button" className={styles.notice} onClick={() => dismiss(n.id)} data-testid="notice">
+              {n.text}
+            </button>
+          )
+        )}
       </div>
     </div>
   );

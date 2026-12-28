@@ -16,8 +16,26 @@ import * as path from 'node:path';
 
 import { pagesOnMap, parseCanvas, serializeCanvas, emptyCanvas } from '../shared/canvas.ts';
 import { MAPS_DIR, NEW_PAGE_TEXT, PAGES_DIR, cleanTitle, linksIn, mapPath, pagePath, pageResolver, resolvePage, sameTitle, titleOf, titleProblem } from '../shared/pages.ts';
-import type { GraphData, SystemsFile, SystemsListing, MapRead, SaveResult } from '../shared/api.ts';
+import type { Binned, FileChange, GraphData, SystemsFile, SystemsListing, MapRead, SaveResult } from '../shared/api.ts';
+import { pooled, walk } from './pool.ts';
 import { writableDir } from './storage/vaults.ts';
+
+/** Obsidian's own bin, at the top of the vault; the lists skip it as a dot-folder */
+export const BIN_DIR = '.trash';
+
+/* a name for a file or folder: what Windows allows, not hidden, not a path */
+function nameProblem(name: string): string | null {
+  const n = name.trim();
+  if (!n) return 'Give it a name.';
+  if (/[\\/:*?"<>|]/.test(n) || /[\u0000-\u001f]/.test(n)) return 'A name can’t hold \\ / : * ? " < > or |.';
+  if (n.startsWith('.')) return 'A name can’t start with a dot: Obsidian would hide it.';
+  if (/[. ]$/.test(n)) return 'A name can’t end with a dot or a space.';
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(n)) return '“' + n + '” is a name Windows keeps for itself.';
+  if (n.length > 120) return 'That name is too long.';
+  return null;
+}
+
+const byTitle = (a: SystemsFile, b: SystemsFile) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.path.localeCompare(b.path);
 
 export const SYSTEMS_DIR = 'Systems';
 
@@ -67,9 +85,35 @@ export class Systems {
     return fs.existsSync(dir) && writableDir(dir);
   }
 
-  list(): SystemsListing {
+  /** The listing from one walk's results: maps, pages, everything else, and folders. */
+  private listingOf(found: { rel: string; modified: number }[], folders: string[]): SystemsListing {
     const maps: SystemsFile[] = [];
     const pages: SystemsFile[] = [];
+    const files: SystemsFile[] = [];
+    for (const f of found) {
+      if (/\.canvas$/i.test(f.rel)) maps.push({ path: f.rel, title: titleOf(f.rel), modified: f.modified });
+      else if (/\.md$/i.test(f.rel)) pages.push({ path: f.rel, title: titleOf(f.rel), modified: f.modified });
+      else files.push({ path: f.rel, title: f.rel.slice(f.rel.lastIndexOf('/') + 1), modified: f.modified });
+    }
+    return {
+      exists: fs.existsSync(this.root),
+      writable: this.writable(),
+      maps: maps.sort(byTitle),
+      pages: pages.sort(byTitle),
+      files: files.sort(byTitle),
+      folders: folders.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    };
+  }
+
+  /** The same listing, read a dozen folders and files at a time (quicker on Drive). */
+  async listAsync(): Promise<SystemsListing> {
+    const { dirs, files } = await walk(this.root);
+    return this.listingOf(files, dirs);
+  }
+
+  list(): SystemsListing {
+    const found: { rel: string; modified: number }[] = [];
+    const folders: string[] = [];
     const walk = (dir: string, rel: string) => {
       let entries: fs.Dirent[];
       try {
@@ -81,21 +125,22 @@ export class Systems {
         if (e.name.startsWith('.')) continue;
         const r = rel ? rel + '/' + e.name : e.name;
         const full = path.join(dir, e.name);
-        if (e.isDirectory()) walk(full, r);
-        else if (/\.(canvas|md)$/i.test(e.name) && !/\.part$/i.test(e.name)) {
+        if (e.isDirectory()) {
+          folders.push(r);
+          walk(full, r);
+        } else if (e.isFile() && !/\.part$/i.test(e.name)) {
           let modified = 0;
           try {
             modified = fs.statSync(full).mtimeMs;
           } catch {
             /* gone between the listing and the look */
           }
-          (/\.canvas$/i.test(e.name) ? maps : pages).push({ path: r, title: titleOf(r), modified });
+          found.push({ rel: r, modified });
         }
       }
     };
     walk(this.root, '');
-    const byTitle = (a: SystemsFile, b: SystemsFile) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.path.localeCompare(b.path);
-    return { exists: fs.existsSync(this.root), writable: this.writable(), maps: maps.sort(byTitle), pages: pages.sort(byTitle) };
+    return this.listingOf(found, folders);
   }
 
   /*
@@ -195,12 +240,13 @@ export class Systems {
    * The page for a title: the existing one if the vault has a page of that name anywhere
    * (as Obsidian resolves [[Kimura]]), else a new, empty one in Pages/.
    */
-  ensurePage(title: string): { ok: true; path: string; created: boolean } | { ok: false; reason: string } {
+  ensurePage(title: string, folder = ''): { ok: true; path: string; created: boolean } | { ok: false; reason: string } {
     const problem = titleProblem(title);
     if (problem) return { ok: false, reason: problem };
     const existing = resolvePage(cleanTitle(title), this.list().pages.map((p) => p.path));
     if (existing) return { ok: true, path: existing, created: false };
-    const rel = pagePath(title);
+    if (folder) this.full(folder); /* a folder inside this one, or it throws */
+    const rel = folder ? folder + '/' + cleanTitle(title) + '.md' : pagePath(title);
     const file = this.full(rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     try {
@@ -307,8 +353,8 @@ export class Systems {
    * Every page and map and how they link, for the graph: page → page for each [[link]]
    * (to a title with no page yet, a "missing" node), and map → each page on it.
    */
-  graph(): GraphData {
-    const listing = this.list();
+  async graph(): Promise<GraphData> {
+    const listing = await this.listAsync();
     const resolve = pageResolver(listing.pages.map((p) => p.path));
     const nodes: GraphData['nodes'] = listing.pages.map((p) => ({ id: p.path, title: p.title, kind: 'page' as const }));
     const links: GraphData['links'] = [];
@@ -320,13 +366,12 @@ export class Systems {
       seen.add(k);
       links.push({ from, to });
     };
-    for (const p of listing.pages) {
-      let text = '';
-      try {
-        text = fs.readFileSync(this.full(p.path), 'utf8');
-      } catch {
-        continue;
-      }
+    /* the reads overlap, a dozen at a time; the links are added in the listing's order */
+    const read = (rel: string): Promise<string | null> => fs.promises.readFile(this.full(rel), 'utf8').catch(() => null);
+    const pageTexts = await pooled(listing.pages, (p) => read(p.path));
+    listing.pages.forEach((p, i) => {
+      const text = pageTexts[i];
+      if (text === null || text === undefined) return;
       for (const t of linksIn(text)) {
         if (/\.(png|jpe?g|gif|webp|svg|bmp|avif|mp4|webm|mov|m4v|mkv|mp3|wav|m4a|ogg|flac|pdf|canvas)$/i.test(t)) continue;
         const to = resolve(t);
@@ -337,20 +382,123 @@ export class Systems {
           add(p.path, key);
         }
       }
-    }
+    });
     for (const [id, title] of missing) nodes.push({ id, title, kind: 'missing' });
-    for (const m of listing.maps) {
+    const mapTexts = await pooled(listing.maps, (m) => read(m.path));
+    listing.maps.forEach((m, i) => {
       nodes.push({ id: m.path, title: m.title, kind: 'map' });
+      const text = mapTexts[i];
+      if (!text) return; /* a map that can't be read links nothing */
       try {
-        for (const p of pagesOnMap(parseCanvas(fs.readFileSync(this.full(m.path), 'utf8')).canvas)) {
+        for (const p of pagesOnMap(parseCanvas(text).canvas)) {
           const to = resolve(p);
           if (to) add(m.path, to);
         }
       } catch {
-        /* a map that can't be read links nothing */
+        /* not a canvas */
       }
-    }
+    });
     return { nodes, links };
+  }
+
+  /* ---------- files and folders: made, renamed, moved, binned; never overwritten ---------- */
+
+  /** someone else is editing it (a fresh lock), so it stays where it is */
+  private inUse(rel: string): string | null {
+    try {
+      const held = fs.statSync(this.full(rel)).isFile() ? this.lockHolder(rel) : null;
+      return held ? '“' + titleOf(rel) + '” is open for editing by ' + held.who + '. Try again when they’re done.' : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /* moves `from` to `to` (both absolute) if nothing is at `to`; a change of case alone goes via a spare name */
+  private moveTo(from: string, to: string): void {
+    if (from.toLowerCase() === to.toLowerCase() && from !== to) {
+      const spare = from + '.' + process.pid + '.renaming';
+      fs.renameSync(from, spare);
+      fs.renameSync(spare, to);
+      return;
+    }
+    if (fs.existsSync(to)) throw new Error('taken');
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.renameSync(from, to);
+  }
+
+  createFolder(parent: string, name: string): FileChange {
+    const problem = nameProblem(name);
+    if (problem) return { ok: false, reason: problem };
+    const rel = (parent ? parent + '/' : '') + name.trim();
+    const full = this.full(rel);
+    if (fs.existsSync(full)) return { ok: false, reason: 'There is already something called “' + name.trim() + '” there.' };
+    fs.mkdirSync(full, { recursive: true });
+    return { ok: true, path: rel };
+  }
+
+  renamePath(rel: string, name: string): FileChange {
+    const problem = nameProblem(name);
+    if (problem) return { ok: false, reason: problem };
+    const from = this.full(rel);
+    if (!fs.existsSync(from)) return { ok: false, reason: 'It isn’t there any more.' };
+    const busy = this.inUse(rel);
+    if (busy) return { ok: false, reason: busy };
+    const parent = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+    const to = (parent ? parent + '/' : '') + name.trim();
+    try {
+      this.moveTo(from, this.full(to));
+    } catch {
+      return { ok: false, reason: 'There is already something called “' + name.trim() + '” there.' };
+    }
+    return { ok: true, path: to };
+  }
+
+  movePath(rel: string, toFolder: string): FileChange {
+    const from = this.full(rel);
+    if (!fs.existsSync(from)) return { ok: false, reason: 'It isn’t there any more.' };
+    if (toFolder) this.full(toFolder);
+    const name = rel.slice(rel.lastIndexOf('/') + 1);
+    const to = (toFolder ? toFolder + '/' : '') + name;
+    if (to === rel) return { ok: true, path: rel };
+    if ((toFolder + '/').toLowerCase().startsWith(rel.toLowerCase() + '/')) return { ok: false, reason: 'A folder can’t go inside itself.' };
+    const busy = this.inUse(rel);
+    if (busy) return { ok: false, reason: busy };
+    try {
+      this.moveTo(from, this.full(to));
+    } catch {
+      return { ok: false, reason: 'There is already something called “' + name + '” in that folder.' };
+    }
+    return { ok: true, path: to };
+  }
+
+  /** Into .trash, as Obsidian's own "move to bin" does: nothing is deleted. */
+  binPath(rel: string): Binned {
+    const from = this.full(rel);
+    if (!fs.existsSync(from)) return { ok: false, reason: 'It isn’t there any more.' };
+    const busy = this.inUse(rel);
+    if (busy) return { ok: false, reason: busy };
+    const bin = path.join(this.root, BIN_DIR);
+    fs.mkdirSync(bin, { recursive: true });
+    const name = rel.slice(rel.lastIndexOf('/') + 1);
+    const ext = fs.statSync(from).isFile() ? path.extname(name) : '';
+    const stem = ext ? name.slice(0, -ext.length) : name;
+    let binned = name;
+    for (let i = 2; fs.existsSync(path.join(bin, binned)); i++) binned = stem + ' ' + i + ext;
+    fs.renameSync(from, path.join(bin, binned));
+    return { ok: true, from: rel, binned };
+  }
+
+  /** Out of .trash, back to `to`, if nothing has taken that place meanwhile. */
+  unbinPath(binned: string, to: string): FileChange {
+    const name = path.basename(binned.replace(/\\/g, '/'));
+    const from = path.join(this.root, BIN_DIR, name);
+    if (!name || name.startsWith('.') || !fs.existsSync(from)) return { ok: false, reason: 'It isn’t in the bin any more.' };
+    try {
+      this.moveTo(from, this.full(to));
+    } catch {
+      return { ok: false, reason: 'Something else is called that there now; it’s still in the bin (.trash).' };
+    }
+    return { ok: true, path: to };
   }
 
   /** Copies a file into Attachments/ under a name not yet used; the original is only read. */

@@ -33,6 +33,14 @@ export const SHORTCUTS = [
   { id: 'clipper.out', keys: ['O'], what: 'Mark where a clip ends', where: 'editor/clipper' },
   { id: 'clipper.play', keys: ['Space'], what: 'Play or pause', where: 'editor/clipper' },
 
+  { id: 'tree.down', keys: ['ArrowDown'], what: 'Next item in the list', where: 'recap/pages' },
+  { id: 'tree.up', keys: ['ArrowUp'], what: 'Previous item in the list', where: 'recap/pages' },
+  { id: 'tree.open', keys: ['ArrowRight'], what: 'Open a folder', where: 'recap/pages' },
+  { id: 'tree.close', keys: ['ArrowLeft'], what: 'Close a folder (or go up to it)', where: 'recap/pages' },
+  { id: 'tree.choose', keys: ['Enter'], what: 'Open the file, or open or close the folder', where: 'recap/pages' },
+  { id: 'tree.rename', keys: ['F2'], what: 'Rename', where: 'recap/pages' },
+  { id: 'tree.bin', keys: ['Delete'], what: 'Move to the bin (it can be undone)', where: 'recap/pages' },
+
   { id: 'map.undo', keys: ['Ctrl+Z'], what: 'Undo', where: 'recap/editor' },
   { id: 'map.redo', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], what: 'Redo', where: 'recap/editor' },
   { id: 'map.group', keys: ['Ctrl+G'], what: 'Group the selected boxes', where: 'recap/editor' },

@@ -13,6 +13,8 @@ export type View = 'home' | ToolId;
 export interface Notice {
   id: number;
   text: string;
+  /** a button on the notice, such as Undo */
+  action?: { label: string; run: () => void };
 }
 
 /** the update check: what this copy is, and what GitHub says is newest */
@@ -71,7 +73,8 @@ export interface AppState {
   makeDefault(id: string): Promise<void>;
   /** the vault picker: '' is all vaults */
   viewVault(id: string): Promise<void>;
-  notify(text: string): void;
+  /** a short message; with an action (Undo) it stays a little longer */
+  notify(text: string, action?: { label: string; run: () => void }): void;
   dismiss(id: number): void;
 }
 
@@ -273,10 +276,10 @@ export const useApp = create<AppState>((set, get) => {
       }
     },
 
-    notify(text) {
+    notify(text, action) {
       const id = ++noticeId;
-      set({ notices: [...get().notices, { id, text }] });
-      setTimeout(() => get().dismiss(id), 8000);
+      set({ notices: [...get().notices, { id, text, action }] });
+      setTimeout(() => get().dismiss(id), action ? 15000 : 8000);
     },
 
     dismiss(id) {

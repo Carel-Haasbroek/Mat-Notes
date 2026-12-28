@@ -71,7 +71,7 @@ describe('finding files and pages', () => {
       expect(resolve(t)).toBe(resolvePage(t, pages));
   });
 
-  it('backlinks over a few hundred pages take well under a second', () => {
+  it('backlinks over a few hundred pages take well under a second', async () => {
     const sys = new Systems(temp());
     const n = 300;
     for (let i = 0; i < n; i++) {
@@ -81,7 +81,7 @@ describe('finding files and pages', () => {
     const t = Date.now();
     const back = sys.backlinks('Pages/Page 0.md');
     expect(back.pages.length).toBe(8);
-    expect(sys.graph().links.length).toBe(n * 8);
+    expect((await sys.graph()).links.length).toBe(n * 8);
     expect(Date.now() - t).toBeLessThan(3000);
   }, 30_000);
 });

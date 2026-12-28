@@ -6,6 +6,8 @@ import { shownVaults, targetVault, useSystems } from '../state/systems';
 import { AskText } from './Dialog';
 import { RecapImportDialog } from './RecapImportDialog';
 import { PageEditor } from './PageEditor';
+import { SystemsTree, type Picked } from './SystemsTree';
+import type { TreeFile } from '@shared/fileTree';
 import styles from './Recap.module.css';
 
 /*
@@ -189,76 +191,106 @@ export function PagesPage(props: { active: boolean }) {
   const vaults = useApp((s) => s.vaults);
   const view = useApp((s) => s.prefs.vaultView);
   const notify = useApp((s) => s.notify);
+  const setPrefs = useApp((s) => s.setPrefs);
   const byVault = useSystems((s) => s.byVault);
   const picked = useSystems((s) => s.page);
   const [filter, setFilter] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'' | 'page' | 'folder'>('');
+  /* a picture or clip picked in the tree, shown where a page would be */
+  const [preview, setPreview] = useState<{ vault: string; file: TreeFile; url: string | null } | null>(null);
   const target = targetVault(vaults, view);
   const canWrite = !!target && !!byVault[target.id]?.writable;
 
-  const total = shown.reduce((n, v) => n + (byVault[v.id]?.pages.length ?? 0), 0);
-  const match = (p: { title: string; path: string }) => !filter.trim() || (p.title + ' ' + p.path).toLowerCase().includes(filter.trim().toLowerCase());
+  const total = shown.reduce((n, v) => {
+    const l = byVault[v.id];
+    return n + (l ? l.pages.length + l.maps.length + l.files.length + l.folders.length : 0);
+  }, 0);
+
+  const pick = async (p: Picked): Promise<void> => {
+    const kind = p.file.kind;
+    if (kind === 'page') {
+      setPreview(null);
+      useSystems.getState().openPage(p.vault, p.file.path);
+    } else if (kind === 'map') useSystems.getState().openBest(p.vault, p.file.path);
+    else if (kind === 'picture' || kind === 'video') {
+      useSystems.setState({ page: null });
+      setPreview({ vault: p.vault, file: p.file, url: await window.matNotes.systems.fileUrl(p.vault, p.file.path) });
+    } else void window.matNotes.systems.revealPath(p.vault, p.file.path);
+  };
+  const highlighted = preview ? { vault: preview.vault, path: preview.file.path } : picked;
 
   return (
     <div className={styles.pagesLayout}>
       <div className={styles.listCol}>
         <div className={styles.toolbar}>
-          <input type="text" className={styles.filter} placeholder="Find a page" value={filter} onChange={(e) => setFilter(e.target.value)} data-testid="pages-filter" />
-          <button type="button" className="primary" disabled={!canWrite} onClick={() => setAsking(true)} data-testid="new-page">
+          <input type="text" className={styles.filter} placeholder="Find a file" value={filter} onChange={(e) => setFilter(e.target.value)} data-testid="pages-filter" />
+          <button type="button" className="primary" disabled={!canWrite} onClick={() => setAsking('page')} data-testid="new-page">
             New page
+          </button>
+          <button type="button" disabled={!canWrite} onClick={() => setAsking('folder')} title="A new folder at the top of the Systems folder" data-testid="new-folder">
+            New folder
+          </button>
+          <button type="button" onClick={() => void setPrefs({ treeOpen: {} })} title="Close every folder" data-testid="tree-collapse">
+            Collapse all
           </button>
         </div>
         {total === 0 && (
           <div className={styles.empty} data-testid="pages-empty">
-            <p>No pages yet.</p>
+            <p>Nothing here yet.</p>
             <p className={styles.dim}>Each technique you put on a map gets a page here: a Markdown file in the vault’s Systems folder.</p>
           </div>
         )}
-        {shown.map((v) => {
-          const pages = (byVault[v.id]?.pages ?? []).filter(match);
-          if (!pages.length) return null;
-          return (
-            <section key={v.id}>
-              <VaultHead vault={v} count={pages.length} noun="page" several={shown.length > 1} />
-              <ul className={styles.list}>
-                {pages.map((p) => (
-                  <li key={p.path}>
-                    <button
-                      type="button"
-                      className={`${styles.pageRow} ${picked?.vault === v.id && picked.path === p.path ? styles.selected : ''}`}
-                      onClick={() => useSystems.getState().openPage(v.id, p.path)}
-                      title={p.path}
-                      data-testid="page-row"
-                      data-path={p.path}
-                    >
-                      {p.title}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+        <SystemsTree vaults={shown} filter={filter} picked={highlighted} onPick={(p) => void pick(p)} />
+        <p className={styles.dim}>Right-click a file or folder for more. Drag one onto a folder to move it.</p>
       </div>
       <div className={styles.pageCol} data-testid="page-details">
-        {!picked && <p className={styles.dim}>Pick a page to read it.</p>}
+        {!picked && !preview && <p className={styles.dim}>Pick a page to read it.</p>}
         {picked && <PageEditor key={picked.vault + '|' + picked.path} vaultId={picked.vault} path={picked.path} />}
+        {preview && (
+          <div className={styles.preview} data-testid="file-preview">
+            <div className={styles.toolbar}>
+              <strong>{preview.file.name}</strong>
+              <span className={styles.grow} />
+              <button type="button" onClick={() => void window.matNotes.systems.revealPath(preview.vault, preview.file.path)}>
+                Show in folder
+              </button>
+            </div>
+            {!preview.url ? (
+              <p className={styles.dim}>It can’t be shown; it may have been moved.</p>
+            ) : preview.file.kind === 'video' ? (
+              <video key={preview.url} src={preview.url} controls playsInline className={styles.previewMedia} />
+            ) : (
+              <img src={preview.url} alt={preview.file.name} className={styles.previewMedia} />
+            )}
+          </div>
+        )}
       </div>
       {asking && target && (
         <AskText
-          title="New page"
-          hint={'A technique, position or idea. It’s a Markdown file in “' + target.name + '”’s Systems folder.'}
+          title={asking === 'page' ? 'New page' : 'New folder'}
+          hint={
+            asking === 'page'
+              ? 'A technique, position or idea. It’s a Markdown file in “' + target.name + '”’s Systems folder.'
+              : 'At the top of “' + target.name + '”’s Systems folder. Right-click a folder to make one inside it.'
+          }
           value=""
           testId="page-ask"
           onSave={async (title) => {
-            setAsking(false);
+            const kind = asking;
+            setAsking('');
+            if (kind === 'folder') {
+              const r = await window.matNotes.systems.createFolder(target.id, '', title);
+              if (!r.ok) return notify(r.reason);
+              return useSystems.getState().refresh();
+            }
             const r = await window.matNotes.systems.ensurePage(target.id, title);
             if (!r.ok) return notify('That page can’t be made: ' + r.reason);
             if (!r.created) notify('“' + title.trim() + '” already exists; here it is.');
             await useSystems.getState().refresh();
+            setPreview(null);
             useSystems.getState().openPage(target.id, r.path);
           }}
-          onCancel={() => setAsking(false)}
+          onCancel={() => setAsking('')}
         />
       )}
     </div>

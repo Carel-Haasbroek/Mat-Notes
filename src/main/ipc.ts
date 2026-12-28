@@ -297,7 +297,7 @@ export function registerIpc(s: Services): void {
     return v && s.vaults.available(v) ? new Systems(v.path) : null;
   };
   const failed = (err: unknown) => String((err as Error)?.message || err);
-  ipcMain.handle(C.systemsList, (_e, id: unknown) => systemsOf(id)?.list() ?? null);
+  ipcMain.handle(C.systemsList, (_e, id: unknown) => systemsOf(id)?.listAsync() ?? null);
   ipcMain.handle(C.systemsReadMap, (_e, id: unknown, rel: unknown) => {
     const sys = systemsOf(id);
     if (!sys) return { error: 'That vault’s folder isn’t there.' };
@@ -326,14 +326,67 @@ export function registerIpc(s: Services): void {
       return { ok: false, reason: failed(err) };
     }
   });
-  ipcMain.handle(C.systemsEnsurePage, (_e, id: unknown, title: unknown) => {
+  ipcMain.handle(C.systemsEnsurePage, (_e, id: unknown, title: unknown, folder: unknown) => {
     const sys = systemsOf(id);
     if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
     if (!sys.writable()) return { ok: false, reason: 'This vault is read-only for you.' };
     try {
-      return sys.ensurePage(str(title));
+      return sys.ensurePage(str(title), str(folder));
     } catch (err) {
       return { ok: false, reason: failed(err) };
+    }
+  });
+
+  /* files and folders in the tree: each refuses rather than replace anything */
+  const change = <T,>(id: unknown, job: (sys: Systems) => T): T | { ok: false; reason: string } => {
+    const sys = systemsOf(id);
+    if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
+    if (!sys.writable()) return { ok: false, reason: 'This vault is read-only for you.' };
+    try {
+      return job(sys);
+    } catch (err) {
+      return { ok: false, reason: failed(err) };
+    }
+  };
+  ipcMain.handle(C.systemsCreateFolder, (_e, id: unknown, parent: unknown, name: unknown) => change(id, (sys) => sys.createFolder(str(parent), str(name))));
+  ipcMain.handle(C.systemsRenamePath, (_e, id: unknown, rel: unknown, name: unknown) => change(id, (sys) => sys.renamePath(str(rel), str(name))));
+  ipcMain.handle(C.systemsMovePath, (_e, id: unknown, rel: unknown, to: unknown) => change(id, (sys) => sys.movePath(str(rel), str(to))));
+  ipcMain.handle(C.systemsBinPath, (_e, id: unknown, rel: unknown) => change(id, (sys) => sys.binPath(str(rel))));
+  ipcMain.handle(C.systemsUnbinPath, (_e, id: unknown, binned: unknown, to: unknown) => change(id, (sys) => sys.unbinPath(str(binned), str(to))));
+  ipcMain.handle(C.systemsOpenInObsidian, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return false;
+    /* only when something on this computer answers obsidian:// links */
+    if (!app.getApplicationNameForProtocol('obsidian://')) return false;
+    try {
+      void shell.openExternal('obsidian://open?path=' + encodeURIComponent(sys.full(str(rel))));
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  ipcMain.handle(C.systemsRevealPath, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return false;
+    try {
+      const file = sys.full(str(rel));
+      if (!fs.existsSync(file)) return false;
+      shell.showItemInFolder(file);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  ipcMain.handle(C.systemsFileUrl, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return null;
+    try {
+      const file = sys.full(str(rel));
+      if (!fs.statSync(file).isFile()) return null;
+      s.media.allow(file); /* a file in this vault's Systems folder, picked in the tree */
+      return 'http://127.0.0.1:' + s.port() + '/media?p=' + Buffer.from(file, 'utf8').toString('base64url');
+    } catch {
+      return null;
     }
   });
   ipcMain.handle(C.systemsReadPage, (_e, id: unknown, rel: unknown) => {
@@ -460,7 +513,7 @@ export function registerIpc(s: Services): void {
     const sys = systemsOf(id);
     if (!sys) return { nodes: [], links: [] };
     try {
-      return sys.graph();
+      return sys.graph().catch(() => ({ nodes: [], links: [] }));
     } catch {
       return { nodes: [], links: [] };
     }
