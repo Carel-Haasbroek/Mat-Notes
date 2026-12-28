@@ -126,6 +126,8 @@ describe('the downloader', () => {
     const args = buildDownloadArgs({ id: 'dQw4w9WgXcQ', height: 720 });
     expect(args.slice(-2)).toEqual(['--', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']);
     expect(args).toContain('--ignore-config');
+    /* quiet under --print, so merging is only seen through a postprocess progress line */
+    expect(args).toContain('postprocess:[vnpp] %(progress.status)s %(progress.postprocessor)s');
     expect(parseProgress('[vn] 50 100 NA 10.5 3')).toMatchObject({ percent: 50, speed: 10.5, eta: 3 });
     expect(parseProgress('[download] 5%')).toBeNull();
     expect(classifyError('Sign in to confirm your age').code).toBe('age');

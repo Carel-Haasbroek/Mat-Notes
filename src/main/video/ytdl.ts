@@ -97,6 +97,10 @@ export function buildDownloadArgs(o: { id: string; height: number; ffmpegDir?: s
     '--progress',
     '--progress-template',
     'download:[vn] %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s',
+    /* --print below makes yt-dlp quiet, so its "[Merger]" line never comes; progress lines
+       still do, and a postprocess one says when joining picture and sound begins */
+    '--progress-template',
+    'postprocess:[vnpp] %(progress.status)s %(progress.postprocessor)s',
     '--print',
     'after_move:vn-file:%(filepath)s',
     '--windows-filenames',
@@ -283,7 +287,7 @@ export function createDownloader(opts: { tools: Tools; onProgress?: (p: Download
           send({ percent: 0 }, true);
           return;
         }
-        if (/^\[Merger\]|^\[VideoRemuxer\]|^\[ExtractAudio\]/i.test(line)) {
+        if (/^\[vnpp\]\s+(started|processing)\b/i.test(line) || /^\[Merger\]|^\[VideoRemuxer\]|^\[ExtractAudio\]/i.test(line)) {
           phase = 'merging';
           send({}, true);
         }

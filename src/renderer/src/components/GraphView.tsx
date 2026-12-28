@@ -44,7 +44,41 @@ export function GraphPage(props: { active: boolean }) {
   const nodes = useMemo(() => (data?.nodes ?? []).filter((n) => (n.kind !== 'map' || showMaps) && (n.kind !== 'missing' || showMissing)), [data, showMaps, showMissing]);
   const ids = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes]);
   const links = useMemo(() => (data?.links ?? []).filter((l) => ids.has(l.from) && ids.has(l.to)), [data, ids]);
-  const pos = useMemo(() => layoutGraph(nodes.map((n) => n.id), links), [nodes, links]);
+  /* arranged in a worker; a small graph is quick enough to arrange right here */
+  const [pos, setPos] = useState<Map<string, { x: number; y: number }>>(new Map());
+  const [arranging, setArranging] = useState(false);
+  const worker = useRef<Worker | null>(null);
+  const seq = useRef(0);
+  useEffect(() => () => worker.current?.terminate(), []);
+  useEffect(() => {
+    const ids = nodes.map((n) => n.id);
+    const ask = ++seq.current;
+    if (ids.length <= 120 || typeof Worker === 'undefined') {
+      setPos(layoutGraph(ids, links));
+      setArranging(false);
+      return;
+    }
+    setArranging(true);
+    if (!worker.current) worker.current = new Worker(new URL('../graph.worker.ts', import.meta.url), { type: 'module' });
+    const w = worker.current;
+    const onAnswer = (e: MessageEvent<{ seq: number; pos: [string, { x: number; y: number }][] }>): void => {
+      if (e.data.seq !== seq.current) return;
+      setPos(new Map(e.data.pos));
+      setArranging(false);
+    };
+    const onFail = (): void => {
+      /* no worker after all: arrange here rather than show nothing */
+      if (ask === seq.current) setPos(layoutGraph(ids, links));
+      setArranging(false);
+    };
+    w.addEventListener('message', onAnswer);
+    w.addEventListener('error', onFail);
+    w.postMessage({ seq: ask, ids, links });
+    return () => {
+      w.removeEventListener('message', onAnswer);
+      w.removeEventListener('error', onFail);
+    };
+  }, [nodes, links]);
   const degree = useMemo(() => {
     const d = new Map<string, number>();
     for (const l of links) {
@@ -56,9 +90,10 @@ export function GraphPage(props: { active: boolean }) {
 
   /* the whole graph in view whenever what is drawn changes */
   const fit = useCallback(() => {
-    if (!nodes.length) return;
-    const xs = nodes.map((n) => pos.get(n.id)!.x);
-    const ys = nodes.map((n) => pos.get(n.id)!.y);
+    const placed = nodes.map((n) => pos.get(n.id)).filter((p): p is { x: number; y: number } => !!p);
+    if (!placed.length) return;
+    const xs = placed.map((p) => p.x);
+    const ys = placed.map((p) => p.y);
     const pad = 80;
     const x = Math.min(...xs) - pad;
     const y = Math.min(...ys) - pad;
@@ -124,7 +159,7 @@ export function GraphPage(props: { active: boolean }) {
         </label>
         <span className={styles.grow} />
         <span className={styles.dim} data-testid="graph-counts">
-          {nodes.filter((n) => n.kind === 'page').length} pages · {links.length} links
+          {nodes.filter((n) => n.kind === 'page').length} pages · {links.length} links{arranging ? ' · arranging…' : ''}
         </span>
         <button type="button" onClick={fit} data-testid="graph-fit">
           Fit
@@ -166,13 +201,15 @@ export function GraphPage(props: { active: boolean }) {
               data-testid="graph-svg"
             >
               {links.map((l) => {
-                const a = pos.get(l.from)!;
-                const b = pos.get(l.to)!;
+                const a = pos.get(l.from);
+                const b = pos.get(l.to);
+                if (!a || !b) return null;
                 const on = !near || (near.has(l.from) && near.has(l.to) && (l.from === focus || l.to === focus));
                 return <line key={l.from + '>' + l.to} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={on ? styles.link : styles.linkFaded} data-testid="graph-link" />;
               })}
               {nodes.map((n) => {
-                const p = pos.get(n.id)!;
+                const p = pos.get(n.id);
+                if (!p) return null;
                 const r = 5 + Math.sqrt(degree.get(n.id) ?? 0) * 2.6;
                 const faded = (near && !near.has(n.id)) || (q && !matches(n.title));
                 const cls = [styles.node, styles[n.kind], faded ? styles.faded : '', n.id === picked ? styles.picked : '', matches(n.title) ? styles.match : ''].join(' ');
