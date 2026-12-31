@@ -10,22 +10,66 @@ const READ_ONLY = 'Read-only — this vault cannot be written to';
 const LOCK_OPEN = 'M4.5 7V5a3.5 3.5 0 0 1 6.5-1.8M3.5 7h8v6h-8z';
 const LOCK_SHUT = 'M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3.5 7h9v6h-9z';
 
+/* Settings (called Preferences before; the component keeps its name, the file is the same) */
 export function Preferences() {
   const open = useApp((s) => s.prefsOpen);
   const setPrefsOpen = useApp((s) => s.setPrefsOpen);
   if (!open) return null;
   return (
-    <Dialog title="Preferences" onClose={() => setPrefsOpen(false)} wide testId="prefs">
+    <Dialog title="Settings" onClose={() => setPrefsOpen(false)} wide testId="prefs">
+      <About />
       <Vaults />
       <Who />
       <Backups />
       <Look />
+      <Problems />
       <div className={styles.actions}>
         <button type="button" onClick={() => setPrefsOpen(false)} data-testid="prefs-close">
           Close
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/* This copy's version, and whether a newer one is out */
+function About() {
+  const update = useApp((s) => s.update);
+  const check = useApp((s) => s.checkForUpdate);
+  const status =
+    update.status === 'checking'
+      ? 'Checking for a newer version…'
+      : update.status === 'newer'
+        ? 'Version ' + update.latest + ' is out.'
+        : update.status === 'latest'
+          ? 'Up to date.'
+          : update.status === 'failed'
+            ? 'Could not check for a newer version (no connection to GitHub).'
+            : '';
+  return (
+    <section className={styles.block}>
+      <h3>Mat Notes</h3>
+      <div className={styles.whoRow}>
+        <span>
+          Version <strong data-testid="settings-version">{update.current || '…'}</strong>
+        </span>
+        <span className={styles.dim} data-testid="settings-update">
+          {status}
+        </span>
+        {update.status === 'newer' && update.url && (
+          <button type="button" className="primary" onClick={() => void window.matNotes.openExternal(update.url!)}>
+            See what’s new
+          </button>
+        )}
+        <button type="button" disabled={update.status === 'checking'} onClick={() => void check(true)} data-testid="settings-check">
+          Check now
+        </button>
+      </div>
+      <p className={styles.hint}>
+        The app looks for a newer version once each time it starts. It only ever tells you; nothing is downloaded unless you
+        choose to.
+      </p>
+    </section>
   );
 }
 
@@ -209,7 +253,11 @@ function Backups() {
       const r = await window.matNotes.vaults.backup(vaultId, withVideos);
       if (!r) return;
       notify(r.ok ? 'Backed up ' + r.files + ' files (' + size(r.bytes ?? 0) + ') to ' + r.path + '.' : (r.reason ?? 'The backup could not be made.'));
+      if (r.ok) await useApp.getState().setPrefs({ lastBackup: Date.now() });
     });
+  const lastBackup = useApp((s) => s.prefs.lastBackup);
+  const remindDays = useApp((s) => s.prefs.backupRemindDays);
+  const since = lastBackup ? Math.floor((Date.now() - lastBackup) / 86_400_000) : -1;
 
   return (
     <section className={styles.block}>
@@ -257,6 +305,77 @@ function Backups() {
         Zips everything in the vault folder (pages, maps, notes, summaries) into one dated file, in a folder you
         choose. Your vault is only read, never changed.
       </p>
+      <div className={styles.backupRow}>
+        <span data-testid="backup-last">
+          Last whole-vault backup from this computer: <strong>{since < 0 ? 'never' : since === 0 ? 'today' : since === 1 ? 'yesterday' : since + ' days ago'}</strong>
+        </span>
+        <label className={styles.check}>
+          Remind me after
+          <select value={remindDays} onChange={(e) => void useApp.getState().setPrefs({ backupRemindDays: Number(e.target.value) })} data-testid="backup-remind">
+            {[0, 7, 14, 30, 60, 90].map((d) => (
+              <option key={d} value={d}>
+                {d === 0 ? 'never' : d + ' days'}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </section>
+  );
+}
+
+/* The error logs: what goes in them, and a report to send in, shown first */
+function Problems() {
+  const notify = useApp((s) => s.notify);
+  const [report, setReport] = useState<string | null>(null);
+  return (
+    <section className={styles.block}>
+      <h3>When something goes wrong</h3>
+      <div className={styles.backupRow}>
+        <button type="button" onClick={() => void window.matNotes.log.report().then(setReport)} data-testid="problem-report">
+          See the problem report…
+        </button>
+        <button type="button" onClick={() => void window.matNotes.log.folder()} data-testid="problem-folder">
+          Open the logs folder
+        </button>
+      </div>
+      <p className={styles.hint}>
+        Errors are logged on this computer, each with the last 10 things done before it (which buttons, tabs and
+        shortcuts), so a problem can be traced. Nothing you type and no note is ever in it, folders are shortened,
+        and nothing is sent anywhere unless you send it.
+      </p>
+      {report !== null && (
+        <Dialog title="Problem report" onClose={() => setReport(null)} wide testId="problem-dialog">
+          <p className={styles.hint}>This is everything in the report. Copy it into a message, or save it as a file to attach.</p>
+          <textarea className={styles.report} readOnly value={report} data-testid="problem-text" />
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className="primary"
+              onClick={async () => {
+                await navigator.clipboard.writeText(report);
+                notify('The report is copied. Paste it into a message to send it.');
+              }}
+              data-testid="problem-copy"
+            >
+              Copy details
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const file = await window.matNotes.log.save();
+                if (file) notify('Saved the report to ' + file + '.');
+              }}
+              data-testid="problem-save"
+            >
+              Save report…
+            </button>
+            <button type="button" onClick={() => setReport(null)}>
+              Close
+            </button>
+          </div>
+        </Dialog>
+      )}
     </section>
   );
 }
@@ -270,13 +389,13 @@ function Look() {
       <div className={styles.themeRow} role="radiogroup" aria-label="Look">
         {THEMES.map((t) => (
           <button
-            key={t.id || 'neo'}
+            key={t.id || 'calm'}
             type="button"
             role="radio"
             aria-checked={t.id === theme}
             className={`${styles.themeChip} ${t.id === theme ? styles.selected : ''}`}
             onClick={() => void setTheme(t.id)}
-            data-testid={`theme-${t.id || 'neo'}`}
+            data-testid={`theme-${t.id || 'calm'}`}
           >
             <span className={styles.swatch}>
               {t.swatch.map((c) => (

@@ -1,3 +1,4 @@
+import { isKey } from '@shared/help';
 import { useEffect, useRef, type ReactNode } from 'react';
 import styles from './Shell.module.css';
 
@@ -18,7 +19,7 @@ export function Dialog(props: {
   useEffect(() => {
     if (!onClose) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (isKey(e, 'app.close')) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

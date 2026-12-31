@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, shell } from 'electron';
 import { SESSIONS_DIR } from '@shared/api';
 import { registerIpc } from './ipc.ts';
+import { Log } from './log.ts';
 import { showSplash } from './splash.ts';
 import { createServer, rendererFiles, type MediaServer } from './storage/server.ts';
 import { Vaults } from './storage/vaults.ts';
@@ -103,7 +104,20 @@ app.whenReady().then(async () => {
   media = createServer({ root: join(__dirname, '../renderer'), index: 'index.html', isServable: rendererFiles });
   port = await media.listen();
 
-  registerIpc({ vaults, store, media, port: () => port, window: () => mainWindow });
+  /* errors go to userData/logs; nothing leaves this computer unless the person sends it */
+  const log = new Log(join(userData, 'logs'), app.getVersion());
+  log.places(vaults.list());
+  process.on('uncaughtExceptionMonitor', (err) => log.error('In the app: ' + err.message, err.stack ?? ''));
+  process.on('unhandledRejection', (why) => {
+    const err = why instanceof Error ? why : new Error(String(why));
+    log.error('In the app, not handled: ' + err.message, err.stack ?? '');
+  });
+  app.on('render-process-gone', (_e, _wc, d) => log.error('The window stopped: ' + d.reason + ' (exit ' + d.exitCode + ')'));
+  app.on('child-process-gone', (_e, d) => {
+    if (d.reason !== 'clean-exit') log.warn('A helper process stopped: ' + d.type + ', ' + d.reason);
+  });
+
+  registerIpc({ vaults, store, media, log, port: () => port, window: () => mainWindow });
   for (const v of vaults.list()) {
     console.log('[vault] ' + v.name + '  ' + v.path + (v.available ? '' : '  (NOT FOUND)') + (v.isDefault ? '  [default]' : ''));
   }

@@ -9,20 +9,53 @@
  * .mn-topbar, .mn-title, .mn-dim-on-bar, .mn-panel (dialogs) and .mn-surface (the page).
  */
 :root {
+  /* Calm dark, the default: a nearly neutral dark, muted accents, no glow or grid */
   color-scheme: dark;
+  --bg: #16181d; --panel: #1d2027; --panel-2: #262a33; --border: #343945;
+  --border-lit: #4b5262; --border-lit-rgb: 75, 82, 98;
+  --text: #d9dce3; --text-dim: #9aa1ae;
+  --accent: #d48ca6; --accent-ink: #2a1520; --accent-hi: #e0a3b9; --accent-rgb: 212, 140, 166;
+  --accent-dim: rgba(var(--accent-rgb), 0.14);
+  --accent-2: #7fb5b0; --accent-2-rgb: 127, 181, 176; --accent-2-dim: rgba(var(--accent-2-rgb), 0.12);
+  --danger: #e07b84; --danger-rgb: 224, 123, 132;
+  --warn: #d2a35c; --warn-rgb: 210, 163, 92;
+  --glow: none;
+  --glow-2: none;
+  --hover-glow: none;
+  --primary-hover-glow: none;
+  --field: #121419;
+  --mark-hi: #b9dcd8;
+  --radius: 8px;
+}
+
+/*
+ * Every other theme carries a data-theme attribute. They were drawn over Neo retro's
+ * colours, so these are what they still inherit: its rgb triplets, hover glows and grid.
+ */
+[data-theme] {
+  --border-lit-rgb: 94, 83, 142;
+  --accent-rgb: 232, 104, 159;
+  --accent-2-rgb: 111, 207, 200;
+  --danger-rgb: 242, 112, 124;
+  --warn-rgb: 223, 170, 85;
+  --hover-glow: 0 0 10px rgba(var(--border-lit-rgb), 0.33);
+  --primary-hover-glow: 0 0 20px rgba(var(--accent-rgb), 0.36);
+}
+
+/* ---------- Neo retro: the first default, purple with pink and teal glow ---------- */
+[data-theme="neo"] {
   --bg: #171326; --panel: #1f1a35; --panel-2: #2a2445; --border: #40376a;
-  --border-lit: #5e538e; --border-lit-rgb: 94, 83, 142;
+  --border-lit: #5e538e;
   --text: #e3def1; --text-dim: #a9a1c8;
-  --accent: #e8689f; --accent-ink: #2b0a1d; --accent-hi: #f08cb8; --accent-rgb: 232, 104, 159;
+  --accent: #e8689f; --accent-ink: #2b0a1d; --accent-hi: #f08cb8;
   --accent-dim: rgba(var(--accent-rgb), 0.16);
-  --accent-2: #6fcfc8; --accent-2-rgb: 111, 207, 200; --accent-2-dim: rgba(var(--accent-2-rgb), 0.14);
-  --danger: #f2707c; --danger-rgb: 242, 112, 124;
-  --warn: #dfaa55; --warn-rgb: 223, 170, 85;
+  --accent-2: #6fcfc8; --accent-2-dim: rgba(var(--accent-2-rgb), 0.14);
+  --danger: #f2707c;
+  --warn: #dfaa55;
   --glow: 0 0 12px rgba(var(--accent-rgb), 0.24);
   --glow-2: 0 0 12px rgba(var(--accent-2-rgb), 0.2);
   --field: #191429;
   --mark-hi: #b8f0eb;
-  --radius: 8px;
 }
 
 * { box-sizing: border-box; }
@@ -39,6 +72,8 @@ html, body {
 body {
   overflow: hidden;
   background-color: var(--bg);
+}
+[data-theme] body {
   background-image:
     radial-gradient(1100px 420px at 50% -12%, rgba(var(--accent-rgb), 0.07), transparent 62%),
     radial-gradient(900px 380px at 88% 108%, rgba(var(--accent-2-rgb), 0.05), transparent 60%),
@@ -53,7 +88,7 @@ button {
   border: 1px solid var(--border); background: var(--panel-2); color: var(--text); padding: 8px 14px;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
 }
-button:hover:not(:disabled) { border-color: var(--border-lit); box-shadow: 0 0 10px rgba(var(--border-lit-rgb), 0.33); }
+button:hover:not(:disabled) { border-color: var(--border-lit); box-shadow: var(--hover-glow); }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent-2); outline-offset: 2px; box-shadow: var(--glow-2);
 }
@@ -62,7 +97,7 @@ button.primary {
   font-weight: 700; letter-spacing: 0.02em; box-shadow: var(--glow);
 }
 button.primary:hover:not(:disabled) {
-  background: var(--accent-hi); border-color: var(--accent-hi); box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.36);
+  background: var(--accent-hi); border-color: var(--accent-hi); box-shadow: var(--primary-hover-glow);
 }
 button.danger { color: var(--danger); }
 button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
@@ -78,7 +113,7 @@ input::placeholder { color: var(--text-dim); opacity: 0.7; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ==========================================================================
-   The other seven themes, from Video Notes 1.1.0
+   The other seven themes from Video Notes 1.1.0
    ========================================================================== */
 
 /* ---------- MS-DOS: phosphor green on black, text-mode ---------- */

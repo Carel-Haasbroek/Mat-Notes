@@ -203,7 +203,17 @@ export interface SystemsListing {
   writable: boolean;
   maps: SystemsFile[];
   pages: SystemsFile[];
+  /** every folder, empty ones too, as paths with forward slashes */
+  folders: string[];
+  /** everything else: pictures, clips, PDFs… (title is the file name) */
+  files: SystemsFile[];
 }
+
+/** a change to a file or folder in the Systems folder: done, or why not */
+export type FileChange = { ok: true; path: string } | { ok: false; reason: string };
+
+/** something put in the vault's bin, and how to bring it back */
+export type Binned = { ok: true; from: string; binned: string } | { ok: false; reason: string };
 
 export interface MapRead {
   path: string;
@@ -232,8 +242,24 @@ export interface SystemsApi {
   writeMap(vaultId: string, path: string, canvasText: string, baseVersion: string): Promise<SaveResult>;
   /** a new empty map; never replaces one */
   createMap(vaultId: string, name: string): Promise<{ ok: true; path: string } | { ok: false; reason: string }>;
-  /** the page with this title, made empty if the vault has none */
-  ensurePage(vaultId: string, title: string): Promise<{ ok: true; path: string; created: boolean } | { ok: false; reason: string }>;
+  /** the page with this title, made empty if the vault has none (in `folder` if given, else Pages) */
+  ensurePage(vaultId: string, title: string, folder?: string): Promise<{ ok: true; path: string; created: boolean } | { ok: false; reason: string }>;
+  /** a new empty folder; never replaces anything */
+  createFolder(vaultId: string, parent: string, name: string): Promise<FileChange>;
+  /** a new name for a file or folder, in the same place; refused if the name is taken */
+  renamePath(vaultId: string, path: string, name: string): Promise<FileChange>;
+  /** moves a file or folder into another folder ('' is the top); refused if the name is taken there */
+  movePath(vaultId: string, path: string, toFolder: string): Promise<FileChange>;
+  /** into the vault's .trash folder (Obsidian's bin), never deleted */
+  binPath(vaultId: string, path: string): Promise<Binned>;
+  /** back out of the bin to where it was, if that place is still free */
+  unbinPath(vaultId: string, binned: string, to: string): Promise<FileChange>;
+  /** opens the file in Obsidian; false if Obsidian is not installed */
+  openInObsidian(vaultId: string, path: string): Promise<boolean>;
+  /** shows a file in Explorer */
+  revealPath(vaultId: string, path: string): Promise<boolean>;
+  /** a picture or clip in the folder, ready to show */
+  fileUrl(vaultId: string, path: string): Promise<string | null>;
   readPage(vaultId: string, path: string): Promise<{ path: string; title: string; text: string; version: string } | { error: string }>;
   /** opens the Systems folder in Explorer */
   reveal(vaultId: string): Promise<boolean>;
@@ -310,6 +336,8 @@ export interface ToolStatus {
 export interface VideoError {
   code: string;
   message: string;
+  /** the last lines the program printed, for the error log */
+  detail?: string;
 }
 
 export interface ProbeInfo {
@@ -364,6 +392,19 @@ export interface ListedVideo extends VideoFile {
   group: string;
 }
 
+/** the error logs on this computer (see main/log.ts) */
+export interface LogApi {
+  /** something done, kept in memory: only the last 10 reach the log, and only with an error */
+  event(what: string): void;
+  error(message: string, detail?: string): void;
+  /** the report as it would be sent: shown before it leaves */
+  report(): Promise<string>;
+  /** saves the report as a text file where the person chooses */
+  save(): Promise<string | null>;
+  /** opens the logs folder */
+  folder(): Promise<boolean>;
+}
+
 export interface EditorApi {
   status(): Promise<ToolStatus>;
   /** fetches a newer yt-dlp; only ever when the person clicks for it */
@@ -382,6 +423,10 @@ export interface EditorApi {
   reveal(file: string): Promise<boolean>;
   /** the videos in the downloads folder, and the clips saved into the vaults and the clip folder */
   listVideos(): Promise<{ downloads: ListedVideo[]; clips: ListedVideo[] }>;
+  /** a new name for a listed video, in the same folder; refused if the name is taken */
+  renameVideo(path: string, name: string): Promise<{ ok: true; video: VideoFile } | { ok: false; reason: string }>;
+  /** into the Windows Recycle Bin, where it can be restored from */
+  binVideo(path: string): Promise<{ ok: boolean; reason?: string }>;
   /** download and cut progress; returns the way to stop listening */
   onProgress(fn: (p: EditorProgress) => void): () => void;
 }
@@ -392,6 +437,7 @@ export interface MatNotesApi {
   checkUpdate(): Promise<UpdateInfo | null>;
   /** opens an http(s) link in the user's browser */
   openExternal(url: string): Promise<boolean>;
+  log: LogApi;
   store: StoreApi;
   vaults: VaultsApi;
   folders: FoldersApi;
@@ -406,6 +452,11 @@ export interface MatNotesApi {
 /** IPC channel names, kept in one place so main and preload cannot drift apart. */
 export const Channels = {
   appInfo: 'app:info',
+  logEvent: 'log:event',
+  logError: 'log:error',
+  logReport: 'log:report',
+  logSave: 'log:save',
+  logFolder: 'log:folder',
   checkUpdate: 'app:checkUpdate',
   openExternal: 'app:openExternal',
 
@@ -452,6 +503,14 @@ export const Channels = {
   systemsEnsurePage: 'systems:ensurePage',
   systemsReadPage: 'systems:readPage',
   systemsReveal: 'systems:reveal',
+  systemsCreateFolder: 'systems:createFolder',
+  systemsRenamePath: 'systems:renamePath',
+  systemsMovePath: 'systems:movePath',
+  systemsBinPath: 'systems:binPath',
+  systemsUnbinPath: 'systems:unbinPath',
+  systemsOpenInObsidian: 'systems:openInObsidian',
+  systemsRevealPath: 'systems:revealPath',
+  systemsFileUrl: 'systems:fileUrl',
   systemsLock: 'systems:lock',
   systemsUnlock: 'systems:unlock',
   systemsWritePage: 'systems:writePage',
@@ -478,6 +537,8 @@ export const Channels = {
   editorCancelCut: 'editor:cancelCut',
   editorReveal: 'editor:reveal',
   editorList: 'editor:list',
+  editorRename: 'editor:rename',
+  editorBin: 'editor:bin',
   /** main to window */
   editorProgress: 'editor:progress'
 } as const;

@@ -58,6 +58,8 @@ test('makes a map as a .canvas file, and lists maps and pages made outside the a
 
     if (process.env.MAT_NOTES_SHOTS) await w.screenshot({ path: join(process.env.MAT_NOTES_SHOTS, 'recap-maps.png') });
     await w.getByTestId('subtab-pages').click();
+    /* folders in the tree start closed */
+    await w.locator('[data-testid="tree-folder"][data-path="Pages"]').click();
     await expect(w.getByTestId('page-row')).toHaveCount(1);
     await w.getByTestId('page-row').click();
     await expect(w.getByTestId('page-view')).toContainText('Keep the elbow tight.');

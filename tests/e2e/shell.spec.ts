@@ -107,12 +107,12 @@ test('every theme applies, is saved, and comes back after a restart; other prefs
   const w = run.window;
   try {
     await w.getByTestId('prefs-btn').click();
-    const ids = ['dos', 'win95', 'amber', 'gameboy', 'blueprint', 'paper', 'vapor', 'neo'];
+    const ids = ['dos', 'win95', 'amber', 'gameboy', 'blueprint', 'paper', 'vapor', 'neo', 'calm'];
     for (const id of ids) {
       await w.getByTestId('theme-' + id).click();
       await expect(w.getByTestId('theme-' + id)).toHaveAttribute('aria-checked', 'true');
       const attr = await w.evaluate("document.documentElement.getAttribute('data-theme')");
-      expect(attr).toBe(id === 'neo' ? null : id);
+      expect(attr).toBe(id === 'calm' ? null : id);
       if (SHOTS) await w.screenshot({ path: join(SHOTS, 'theme-' + id + '.png') });
     }
     /* the look really changes: Paper is light, Neo retro dark */

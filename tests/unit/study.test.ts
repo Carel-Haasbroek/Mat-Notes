@@ -91,9 +91,9 @@ describe('study', () => {
 });
 
 describe('graph', () => {
-  it('lists pages, maps and links, with titles not made yet as missing', () => {
+  it('lists pages, maps and links, with titles not made yet as missing', async () => {
     const team = teamVault();
-    const g = team.graph();
+    const g = await team.graph();
     const kinds = Object.fromEntries(g.nodes.map((n) => [n.title, n.kind]));
     expect(kinds).toMatchObject({ Kimura: 'page', 'Closed guard': 'page', Nowhere: 'missing', 'Guard system': 'map' });
     expect(g.links).toEqual(

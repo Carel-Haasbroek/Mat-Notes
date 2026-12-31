@@ -11,6 +11,7 @@ import {
 } from '@shared/sessions';
 import { useApp } from '../state/app';
 import { useSessions } from '../state/sessions';
+import { AthleteTimeline } from './AthleteTimeline';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { AskText, Confirm, Dialog } from './Dialog';
 import { NewSessionDialog } from './NewSessionDialog';
@@ -46,6 +47,8 @@ export function SessionsPage() {
   const s = useSessions();
   const [ask, setAsk] = useState<Ask | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  /* a folder's sessions over time: the folder is usually the athlete */
+  const [timeline, setTimeline] = useState<TreeFolder | null>(null);
   /* a ref, not state: re-rendering mid-drag would remount the row and end the drag */
   const dragKey = useRef<string | null>(null);
 
@@ -118,6 +121,7 @@ export function SessionsPage() {
     const items: MenuItem[] = [
       { label: n.isVaultRoot ? 'New folder…' : 'New subfolder…', action: () => setAsk({ kind: 'new-folder', vaultId: n.vaultId, prefix: n.folder ? n.folder + '/' : '' }) }
     ];
+    if (n.count > 0) items.unshift({ label: 'Over time (athlete timeline)…', action: () => setTimeline(n) });
     if (!n.isVaultRoot) {
       items.push({ label: 'Rename…', action: () => setAsk({ kind: 'rename-folder', node: n }) });
       if (n.count === 0) items.push({ label: 'Remove', danger: true, action: () => setAsk({ kind: 'remove-folder', node: n }) });
@@ -306,6 +310,7 @@ export function SessionsPage() {
 
       {s.newOpen && <NewSessionDialog />}
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {timeline && <AthleteTimeline folder={timeline} onClose={() => setTimeline(null)} />}
       {ask && <AskDialog ask={ask} close={() => setAsk(null)} nameOf={nameOf} />}
     </div>
   );

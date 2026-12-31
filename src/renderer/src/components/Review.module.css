@@ -1228,3 +1228,56 @@ input.angleName {
   color: var(--accent-2);
   min-width: 46px;
 }
+
+/* ---------- tags on notes ---------- */
+.tagBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.noteTags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.tagChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  font-size: 0.78rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+button.tagChip {
+  padding: 2px 9px;
+}
+
+.tagOn,
+button.tagOn {
+  border-color: var(--accent-2);
+  background: var(--accent-2-dim);
+}
+
+.tagX {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}
+
+.tagInput {
+  width: 84px;
+  padding: 1px 6px !important;
+  font-size: 0.78rem !important;
+}

@@ -1,3 +1,4 @@
+import { SHORTCUTS, isKey } from '@shared/help';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
@@ -21,7 +22,7 @@ import '@xyflow/react/dist/style.css';
 import { LINE_STYLES, PRESET_COLORS, SHAPES, colorValue, lineOf, serializeCanvas, shapeOf, shapePath, type Canvas, type CanvasNode, type ShapeId, type Side } from '@shared/canvas';
 import { resolvePage, titleOf } from '@shared/pages';
 import { useApp } from '../state/app';
-import { useSystems } from '../state/systems';
+import { openInObsidian, useSystems } from '../state/systems';
 import {
   addPage,
   addText,
@@ -346,14 +347,13 @@ function Editor(props: { vaultId: string; path: string }) {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, [contenteditable="true"]') || ask) return;
-      if (!(e.ctrlKey || e.metaKey) || !editable) return;
-      const k = e.key.toLowerCase();
-      if (k === 'z' && !e.shiftKey) undo();
-      else if (k === 'y' || (k === 'z' && e.shiftKey)) redo();
-      else if (k === 'g') {
+      if (!editable) return;
+      if (isKey(e, 'map.undo')) undo();
+      else if (isKey(e, 'map.redo')) redo();
+      else if (isKey(e, 'map.group')) {
         const ids = selectedIds().nodes;
         if (ids.length) setAsk({ kind: 'group', ids });
-      } else if (k === 'd') {
+      } else if (isKey(e, 'map.duplicate')) {
         const ids = selectedIds().nodes;
         if (ids.length && latest.current) commit(duplicate(latest.current, ids).canvas);
       } else return;
@@ -408,6 +408,9 @@ function Editor(props: { vaultId: string; path: string }) {
         <span className={styles.grow} />
         <button type="button" onClick={() => useSystems.getState().openStudy(props.vaultId, props.path)} title="Study this map: tap a box to read its page" data-testid="map-study">
           Study
+        </button>
+        <button type="button" onClick={() => void openInObsidian(props.vaultId, props.path)} title="Open this map in Obsidian" data-testid="map-obsidian">
+          Open in Obsidian
         </button>
         <button type="button" onClick={() => void flow.fitView({ padding: 0.2, maxZoom: 1.2, duration: 200 })} title="Show the whole map" data-testid="map-fit">
           Fit
@@ -501,7 +504,7 @@ function Editor(props: { vaultId: string; path: string }) {
           nodesConnectable={editable}
           elementsSelectable
           multiSelectionKeyCode={['Shift', 'Control', 'Meta']}
-          deleteKeyCode={editable ? ['Delete', 'Backspace'] : null}
+          deleteKeyCode={editable ? [...SHORTCUTS.find((s) => s.id === 'map.delete')!.keys] : null}
           zoomOnDoubleClick={false}
           minZoom={0.1}
           maxZoom={3}

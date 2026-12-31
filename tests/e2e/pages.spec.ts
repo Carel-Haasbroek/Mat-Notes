@@ -96,6 +96,8 @@ test('a page another coach is editing opens to read; a change made elsewhere is 
     writeFileSync(join(pages, '.Mount.md.lock'), JSON.stringify({ who: 'Sam', session: 'sams-pc', since: now, refreshed: now }));
     await w.getByTestId('tool-recap').click();
     await w.getByTestId('subtab-pages').click();
+    /* folders in the tree start closed */
+    await w.locator('[data-testid="tree-folder"][data-path="Pages"]').click();
 
     await w.locator('[data-testid="page-row"][data-path="Pages/Mount.md"]').click();
     await w.getByTestId('page-edit').click();

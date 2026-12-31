@@ -195,3 +195,23 @@
   border-color: var(--accent);
   background: rgba(255, 255, 255, 0.05);
 }
+
+/* a picture or clip picked in the Systems tree */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.previewMedia {
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: var(--radius);
+  background: #000;
+  object-fit: contain;
+}
+
+.listCol .toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+}

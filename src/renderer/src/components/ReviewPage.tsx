@@ -1,3 +1,4 @@
+import { isKey } from '@shared/help';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   PEN_COLOURS,
@@ -18,6 +19,11 @@ import {
   triggeredNotes,
   withComment,
   withoutComment,
+  hasTag,
+  tagCounts,
+  tagsOf,
+  withTag,
+  withoutTag,
   type Note,
   type Shape,
   type TrashRow
@@ -118,6 +124,8 @@ export function ReviewPage(props: { active: boolean }) {
   const [panelNoteId, setPanelNoteId] = useState<string | null>(null);
   const [idle, setIdle] = useState(false);
   const [lightbox, setLightbox] = useState<Note | null>(null);
+  /* the notes list shows only notes with this tag; '' shows them all */
+  const [tagFilter, setTagFilter] = useState('');
   const [ask, setAsk] = useState<{ title: string; message: string; yes: string; run: () => void } | null>(null);
   const [trash, setTrash] = useState<TrashRow[]>([]);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -990,21 +998,21 @@ export function ReviewPage(props: { active: boolean }) {
       const el = e.target as HTMLElement;
       if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.isContentEditable) return;
       if (document.querySelector('[role="dialog"]')) return;
-      if (e.key === 'Escape') return muteOverlay();
+      /* the keys are Help's table (shared/help.ts), so Help lists exactly these */
+      if (isKey(e, 'review.hide')) return muteOverlay();
       if (!live.current.player) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && live.current.drawing) {
+      if (isKey(e, 'review.undo') && live.current.drawing) {
         e.preventDefault();
         return undo();
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === 'Space') {
+      if (isKey(e, 'review.play')) {
         e.preventDefault();
         togglePlay();
-      } else if (e.key === 'ArrowLeft') skip(-5);
-      else if (e.key === 'ArrowRight') skip(5);
-      else if (e.key.toLowerCase() === 'n') playToNextNote();
-      else if (e.key.toLowerCase() === 'm') toggleMute();
-      else if (e.key.toLowerCase() === 'r') rotate();
+      } else if (isKey(e, 'review.back')) skip(-5);
+      else if (isKey(e, 'review.forward')) skip(5);
+      else if (isKey(e, 'review.nextNote')) playToNextNote();
+      else if (isKey(e, 'review.mute')) toggleMute();
+      else if (isKey(e, 'review.rotate')) rotate();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1457,12 +1465,33 @@ export function ReviewPage(props: { active: boolean }) {
             Export
           </button>
         </header>
+        {tagCounts(notes).length > 0 && (
+          <div className={styles.tagBar} data-testid="tag-bar">
+            <button type="button" className={`${styles.tagChip} ${tagFilter ? '' : styles.tagOn}`} onClick={() => setTagFilter('')} data-testid="tag-all">
+              All
+            </button>
+            {tagCounts(notes).map((t) => (
+              <button
+                key={t.tag}
+                type="button"
+                className={`${styles.tagChip} ${tagFilter.toLowerCase() === t.tag.toLowerCase() ? styles.tagOn : ''}`}
+                onClick={() => setTagFilter(tagFilter.toLowerCase() === t.tag.toLowerCase() ? '' : t.tag)}
+                data-testid="tag-filter"
+              >
+                {t.tag} <span className={styles.dim}>{t.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className={styles.notesList} ref={listRef} data-testid="notes-list">
           {!notes.length && <div className={styles.noteEmpty}>No notes yet. Pause where you want, then click “Create Note” to draw on the frame and save it.</div>}
-          {notes.map((n) => (
+          {notes.filter((n) => !tagFilter || hasTag(n, tagFilter)).map((n) => (
             <NoteItem
               key={n.id}
               note={n}
+              knownTags={tagCounts(notes).map((t) => t.tag)}
+              onTag={(tag) => void replaceNote(withTag(n, tag))}
+              onUntag={(tag) => void replaceNote(withoutTag(n, tag))}
               current={n.id === panelNoteId}
               writable={writable}
               userName={prefs.userName}
@@ -1580,9 +1609,20 @@ function NoteItem(props: {
   onDelete: () => void;
   onComment: (text: string) => void;
   onDeleteComment: (id: string) => void;
+  /** tags already used in this session, offered while typing */
+  knownTags: string[];
+  onTag: (tag: string) => void;
+  onUntag: (tag: string) => void;
 }) {
   const { note } = props;
   const [draft, setDraft] = useState('');
+  const [tagDraft, setTagDraft] = useState('');
+  const tags = tagsOf(note);
+  const addTag = (): void => {
+    if (!tagDraft.trim()) return;
+    props.onTag(tagDraft);
+    setTagDraft('');
+  };
   const thread = commentsOf(note, props.legacy);
   const post = () => {
     if (!draft.trim()) return;
@@ -1615,6 +1655,44 @@ function NoteItem(props: {
             </button>
           </div>
         ))}
+        <div className={styles.noteTags} onClick={(e) => e.stopPropagation()} data-testid="note-tags">
+          {tags.map((t) => (
+            <span key={t} className={styles.tagChip} data-testid="note-tag">
+              {t}
+              {props.writable && (
+                <button type="button" className={styles.tagX} aria-label={'Remove the tag ' + t} onClick={() => props.onUntag(t)}>
+                  ✕
+                </button>
+              )}
+            </span>
+          ))}
+          {props.writable && (
+            <input
+              type="text"
+              className={styles.tagInput}
+              value={tagDraft}
+              list={'tags-' + note.id}
+              placeholder="+ tag"
+              aria-label="Add a tag, such as guard pass or sweep"
+              onChange={(e) => setTagDraft(e.target.value)}
+              onBlur={addTag}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addTag();
+                }
+              }}
+              data-testid="tag-input"
+            />
+          )}
+          <datalist id={'tags-' + note.id}>
+            {props.knownTags
+              .filter((t) => !tags.some((x) => x.toLowerCase() === t.toLowerCase()))
+              .map((t) => (
+                <option key={t} value={t} />
+              ))}
+          </datalist>
+        </div>
         {/* clicking the row jumps the video, which must not happen while typing */}
         <div className={`${styles.cmtAdd} ${draft.trim() ? styles.ready : ''}`} onClick={(e) => e.stopPropagation()}>
           <input

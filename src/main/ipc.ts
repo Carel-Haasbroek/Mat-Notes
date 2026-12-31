@@ -9,6 +9,7 @@
 import * as fs from 'node:fs';
 import * as https from 'node:https';
 import * as path from 'node:path';
+import type { Log } from './log.ts';
 import { app, dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions } from 'electron';
 import { stamp, safeFileName } from '@shared/backup';
 import { checkImport, openReadOnly, overlaps, runImport, videoNotesPrefs, videoNotesVaults } from './importer.ts';
@@ -40,6 +41,7 @@ import type { VaultStore } from './storage/vaultstore.ts';
 
 export interface Services {
   vaults: Vaults;
+  log: Log;
   store: VaultStore;
   media: MediaServer;
   port: () => number;
@@ -131,8 +133,13 @@ export function registerIpc(s: Services): void {
 
   /* A check, not an updater: it reports what is out there and the user's own browser
      does any download. Every failure is null, since it must never interrupt startup. */
+  /* tests never reach the network: a build run from source with a test data folder is
+     answered with MAT_NOTES_TEST_UPDATE ("1.9.0"), or not at all */
+  const testUpdate = !app.isPackaged && process.env.MAT_NOTES_USER_DATA ? (process.env.MAT_NOTES_TEST_UPDATE ?? '') : null;
   ipcMain.handle(C.checkUpdate, () =>
-    new Promise<UpdateInfo | null>((resolve) => {
+    testUpdate !== null
+      ? Promise.resolve<UpdateInfo | null>(testUpdate ? { latest: testUpdate, url: 'https://github.com/Carel-Haasbroek/Mat-Notes/releases' } : null)
+      : new Promise<UpdateInfo | null>((resolve) => {
       const req = https.get(RELEASES_API, { headers: { 'User-Agent': 'Mat-Notes' } }, (res) => {
         let body = '';
         res.on('data', (c: Buffer) => (body += c.toString('utf8')));
@@ -145,6 +152,33 @@ export function registerIpc(s: Services): void {
       });
     })
   );
+
+  /* ---------- the logs: things done, errors, and a report to send in ---------- */
+  ipcMain.on(C.logEvent, (_e, what: unknown) => s.log.crumb(str(what)));
+  ipcMain.on(C.logError, (_e, message: unknown, detail: unknown) => {
+    s.log.places(s.vaults.list());
+    s.log.error('In the window: ' + str(message), str(detail));
+  });
+  const report = (): string => {
+    s.log.places(s.vaults.list());
+    return s.log.report({ platform: process.platform, arch: process.arch, electron: process.versions.electron ?? '' });
+  };
+  ipcMain.handle(C.logReport, () => report());
+  ipcMain.handle(C.logSave, async () => {
+    const file = await saveTo(s.window(), {
+      title: 'Save a problem report',
+      defaultPath: path.join(app.getPath('desktop'), 'Mat Notes problem report ' + new Date().toISOString().slice(0, 10) + '.txt'),
+      filters: [{ name: 'Text', extensions: ['txt'] }]
+    });
+    if (!file) return null;
+    fs.writeFileSync(file, report(), 'utf8');
+    return file;
+  });
+  ipcMain.handle(C.logFolder, () => {
+    fs.mkdirSync(s.log.dir, { recursive: true });
+    void shell.openPath(s.log.dir);
+    return true;
+  });
 
   ipcMain.handle(C.openExternal, (_e, url: unknown) => {
     if (!/^https?:\/\//i.test(str(url))) return false;
@@ -292,7 +326,7 @@ export function registerIpc(s: Services): void {
     return v && s.vaults.available(v) ? new Systems(v.path) : null;
   };
   const failed = (err: unknown) => String((err as Error)?.message || err);
-  ipcMain.handle(C.systemsList, (_e, id: unknown) => systemsOf(id)?.list() ?? null);
+  ipcMain.handle(C.systemsList, (_e, id: unknown) => systemsOf(id)?.listAsync() ?? null);
   ipcMain.handle(C.systemsReadMap, (_e, id: unknown, rel: unknown) => {
     const sys = systemsOf(id);
     if (!sys) return { error: 'That vault’s folder isn’t there.' };
@@ -321,14 +355,67 @@ export function registerIpc(s: Services): void {
       return { ok: false, reason: failed(err) };
     }
   });
-  ipcMain.handle(C.systemsEnsurePage, (_e, id: unknown, title: unknown) => {
+  ipcMain.handle(C.systemsEnsurePage, (_e, id: unknown, title: unknown, folder: unknown) => {
     const sys = systemsOf(id);
     if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
     if (!sys.writable()) return { ok: false, reason: 'This vault is read-only for you.' };
     try {
-      return sys.ensurePage(str(title));
+      return sys.ensurePage(str(title), str(folder));
     } catch (err) {
       return { ok: false, reason: failed(err) };
+    }
+  });
+
+  /* files and folders in the tree: each refuses rather than replace anything */
+  const change = <T,>(id: unknown, job: (sys: Systems) => T): T | { ok: false; reason: string } => {
+    const sys = systemsOf(id);
+    if (!sys) return { ok: false, reason: 'That vault’s folder isn’t there.' };
+    if (!sys.writable()) return { ok: false, reason: 'This vault is read-only for you.' };
+    try {
+      return job(sys);
+    } catch (err) {
+      return { ok: false, reason: failed(err) };
+    }
+  };
+  ipcMain.handle(C.systemsCreateFolder, (_e, id: unknown, parent: unknown, name: unknown) => change(id, (sys) => sys.createFolder(str(parent), str(name))));
+  ipcMain.handle(C.systemsRenamePath, (_e, id: unknown, rel: unknown, name: unknown) => change(id, (sys) => sys.renamePath(str(rel), str(name))));
+  ipcMain.handle(C.systemsMovePath, (_e, id: unknown, rel: unknown, to: unknown) => change(id, (sys) => sys.movePath(str(rel), str(to))));
+  ipcMain.handle(C.systemsBinPath, (_e, id: unknown, rel: unknown) => change(id, (sys) => sys.binPath(str(rel))));
+  ipcMain.handle(C.systemsUnbinPath, (_e, id: unknown, binned: unknown, to: unknown) => change(id, (sys) => sys.unbinPath(str(binned), str(to))));
+  ipcMain.handle(C.systemsOpenInObsidian, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return false;
+    /* only when something on this computer answers obsidian:// links */
+    if (!app.getApplicationNameForProtocol('obsidian://')) return false;
+    try {
+      void shell.openExternal('obsidian://open?path=' + encodeURIComponent(sys.full(str(rel))));
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  ipcMain.handle(C.systemsRevealPath, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return false;
+    try {
+      const file = sys.full(str(rel));
+      if (!fs.existsSync(file)) return false;
+      shell.showItemInFolder(file);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  ipcMain.handle(C.systemsFileUrl, (_e, id: unknown, rel: unknown) => {
+    const sys = systemsOf(id);
+    if (!sys) return null;
+    try {
+      const file = sys.full(str(rel));
+      if (!fs.statSync(file).isFile()) return null;
+      s.media.allow(file); /* a file in this vault's Systems folder, picked in the tree */
+      return 'http://127.0.0.1:' + s.port() + '/media?p=' + Buffer.from(file, 'utf8').toString('base64url');
+    } catch {
+      return null;
     }
   });
   ipcMain.handle(C.systemsReadPage, (_e, id: unknown, rel: unknown) => {
@@ -455,7 +542,7 @@ export function registerIpc(s: Services): void {
     const sys = systemsOf(id);
     if (!sys) return { nodes: [], links: [] };
     try {
-      return sys.graph();
+      return sys.graph().catch(() => ({ nodes: [], links: [] }));
     } catch {
       return { nodes: [], links: [] };
     }

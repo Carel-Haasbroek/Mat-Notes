@@ -91,3 +91,9 @@ export function targetVault(vaults: VaultInfo[], view: string): VaultInfo | unde
   const viewed = vaults.find((v) => v.id === view && v.available && v.writable);
   return viewed ?? vaults.find((v) => v.isDefault && v.available && v.writable) ?? vaults.find((v) => v.available && v.writable);
 }
+
+/** Opens a page or map in Obsidian; says so if Obsidian isn't on this computer. */
+export async function openInObsidian(vault: string, path: string): Promise<void> {
+  if (!(await window.matNotes.systems.openInObsidian(vault, path)))
+    useApp.getState().notify('Obsidian isn’t installed on this computer, so the file can’t be opened there.');
+}

@@ -5,7 +5,7 @@ import { pageResolver, titleOf } from '@shared/pages';
 import { fmt } from '@shared/sessions';
 import { openMoment, useReviewMentions } from './LinkedText';
 import { useApp } from '../state/app';
-import { useSystems } from '../state/systems';
+import { openInObsidian, useSystems } from '../state/systems';
 import { LockBanner, useEditLock } from '../hooks/useEditLock';
 import { AskText } from './Dialog';
 import { MarkdownView } from './MarkdownView';
@@ -348,6 +348,11 @@ export function PageEditor(props: {
               Add YouTube…
             </button>
           </>
+        )}
+        {!wantEdit && (
+          <button type="button" onClick={() => void openInObsidian(props.vaultId, props.path)} title="Open this page in Obsidian" data-testid="page-obsidian">
+            Open in Obsidian
+          </button>
         )}
         {writable && !wantEdit && (
           <button type="button" className="primary" onClick={() => setWantEdit(true)} data-testid="page-edit">

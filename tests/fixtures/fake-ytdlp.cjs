@@ -83,7 +83,9 @@ async function main(){
   console.log('[vn] 100 NA 400 NA NA');
   await wait(60);
   console.log('[vn] 400 NA 400 8000 0');
-  console.log('[Merger] Merging formats into "' + out + '"');
+  /* as the real one: --print makes it quiet, so no "[Merger]" line; only a postprocess
+     progress line, and only when a template for one was asked for */
+  if (process.argv.some((a) => a.startsWith('postprocess:'))) console.log('[vnpp] started Merger');
   /* a playable file when a test supplies one, otherwise a few meaningless bytes */
   if (process.env.FAKE_YTDLP_PAYLOAD) fs.copyFileSync(process.env.FAKE_YTDLP_PAYLOAD, out);
   else fs.writeFileSync(out, Buffer.alloc(2048, 7));

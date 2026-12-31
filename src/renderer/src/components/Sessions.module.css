@@ -304,3 +304,57 @@
 .grow {
   flex: 1;
 }
+
+/* ---------- an athlete over time ---------- */
+.dim {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.timeline {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 16px;
+  font-size: 0.88rem;
+}
+
+.timeline th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-dim);
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.timeline td {
+  padding: 5px 10px 5px 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 24px;
+}
+
+.bars i {
+  display: block;
+  width: 8px;
+  border-radius: 2px;
+  background: var(--accent-2);
+}
+
+.linkBtn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-2);
+  text-align: left;
+}
+
+.linkBtn:hover:not(:disabled) {
+  text-decoration: underline;
+  box-shadow: none;
+}

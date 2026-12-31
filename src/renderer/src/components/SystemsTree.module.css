@@ -1,0 +1,65 @@
+.tree {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.row:hover:not(:disabled) {
+  background: var(--panel-2);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.selected,
+.selected:hover:not(:disabled) {
+  background: var(--accent-dim);
+}
+
+.dropOn,
+.dropOn:hover:not(:disabled) {
+  border-color: var(--accent-2);
+  background: var(--accent-2-dim);
+}
+
+.vaultRow {
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+.twisty {
+  width: 12px;
+  flex: none;
+  color: var(--text-dim);
+  font-size: 0.75rem;
+}
+
+.icon {
+  width: 18px;
+  flex: none;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

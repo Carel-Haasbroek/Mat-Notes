@@ -137,8 +137,12 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
   ipcMain.handle(C.editorDownload, async (_e, link: unknown, height: unknown, dir: unknown, expected: unknown) => {
     const folder = str(dir) || defaultDir();
     if (!allowedFolder(folder)) return { ok: false, error: { code: 'folder', message: 'Choose the folder to save downloads into again.' } };
+    s.log.crumb('download started (' + (Number(height) || 1080) + 'p)');
     const r = await track(downloader.start(str(link), { dir: folder, height: Number(height) || 1080, expectedBytes: Number(expected) || 0 }));
-    if (!r.ok) return r;
+    if (!r.ok) {
+      if (r.error.code !== 'cancelled') s.log.error('Download failed: ' + r.error.code + ', ' + r.error.message, r.error.detail ?? '');
+      return r;
+    }
     const video = describeVideo(r.path);
     if (!video) return { ok: false, error: { code: 'failed', message: 'The download finished but the file could not be opened.' } };
     made.add(path.resolve(r.path));
@@ -183,7 +187,10 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
       edit: q.edit ?? null,
       taken
     }));
-    if (!r.ok) return r;
+    if (!r.ok) {
+      if (r.error.code !== 'cancelled') s.log.error('A clip could not be cut: ' + r.error.code + ', ' + r.error.message, r.error.detail ?? '');
+      return r;
+    }
     made.add(path.resolve(r.path));
     return q.place === 'systems' ? { ...r, embed: '![[' + path.basename(r.path) + ']]' } : r;
   });
@@ -229,6 +236,38 @@ export function registerEditor(s: Services, describeVideo: (file: string) => Vid
     if (cf && allowedFolder(cf)) add(listed(videosIn(cf, 0), () => path.basename(cf)));
     clips.sort((a, b) => b.modified - a.modified);
     return { downloads, clips: clips.slice(0, MOST) };
+  });
+
+  /* only a video this run saved or listed (made) is renamed or binned, never anything else */
+  ipcMain.handle(C.editorRename, (_e, file: unknown, name: unknown) => {
+    const from = path.resolve(str(file));
+    const wanted = str(name).trim();
+    if (!made.has(from) || !fs.existsSync(from)) return { ok: false, reason: 'That video isn’t there any more.' };
+    if (!wanted || /[\\/:*?"<>|]/.test(wanted) || wanted.startsWith('.') || /[. ]$/.test(wanted)) return { ok: false, reason: 'A name can’t hold \\ / : * ? " < > | or start with a dot.' };
+    const ext = path.extname(from);
+    const to = path.join(path.dirname(from), wanted.toLowerCase().endsWith(ext.toLowerCase()) ? wanted : wanted + ext);
+    if (to === from) return { ok: true, video: describeVideo(from) };
+    if (fs.existsSync(to) && to.toLowerCase() !== from.toLowerCase()) return { ok: false, reason: 'There is already a video called “' + path.basename(to) + '” there.' };
+    try {
+      fs.renameSync(from, to);
+    } catch (err) {
+      return { ok: false, reason: String((err as Error).message || err) };
+    }
+    made.delete(from);
+    made.add(path.resolve(to));
+    const video = describeVideo(to);
+    return video ? { ok: true, video } : { ok: false, reason: 'Renamed, but the file could not be opened.' };
+  });
+  ipcMain.handle(C.editorBin, async (_e, file: unknown) => {
+    const f = path.resolve(str(file));
+    if (!made.has(f) || !fs.existsSync(f)) return { ok: false, reason: 'That video isn’t there any more.' };
+    try {
+      await shell.trashItem(f);
+      made.delete(f);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: 'It couldn’t go in the Recycle Bin: ' + String((err as Error).message || err) };
+    }
   });
 
   ipcMain.handle(C.editorReveal, (_e, file: unknown) => {
